@@ -10,7 +10,13 @@ dependencies = [
 [project.optional-dependencies]
 # Solo para la Lambda api_rest (no instalar en chat_ws)
 api = ["fastapi", "mangum"]
-dev = ["pytest", "ruff", "boto3", "moto"]
+dev = [
+    "pytest",
+    "ruff",
+    "boto3",
+    "moto",
+    "botocore[crt]>=1.44.23",
+]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
