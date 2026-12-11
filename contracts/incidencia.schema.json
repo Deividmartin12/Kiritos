@@ -1,18 +1,23 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Incidencia",
+  "description": "Caso agrupado por cercania, tipo y tiempo. Es lo que se dibuja como pin en el mapa.",
   "type": "object",
-  "required": ["id", "tipo", "severidad", "lat", "lon", "estado", "fecha"],
+  "required": ["id", "tipo", "severidad", "prioridad", "num_reportes", "num_personas", "con_foto", "lat", "lon", "geohash", "estado", "creada", "ultimo_reporte"],
   "properties": {
     "id": { "type": "string" },
     "tipo": { "enum": ["inundacion", "atoro", "otro"] },
-    "severidad": { "enum": ["baja", "media", "alta"] },
-    "confianza": { "type": "number" },
-    "lat": { "type": "number" },
-    "lon": { "type": "number" },
-    "descripcion": { "type": "string" },
-    "foto_key": { "type": "string" },
+    "severidad": { "enum": ["baja", "media", "alta"], "description": "Severidad visual mas alta entre los reportes." },
+    "prioridad": { "enum": ["baja", "media", "alta"], "description": "Severidad ajustada por cantidad de personas distintas y evidencia." },
+    "num_reportes": { "type": "integer", "minimum": 1 },
+    "num_personas": { "type": "integer", "minimum": 1, "description": "Identidades distintas que reportaron." },
+    "con_foto": { "type": "boolean", "description": "Al menos un reporte trae foto." },
+    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+    "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+    "geohash": { "type": "string" },
     "estado": { "enum": ["pendiente_validacion", "validada", "en_atencion", "resuelta", "descartada"] },
-    "fecha": { "type": "string", "format": "date-time" }
-  }
+    "creada": { "type": "string", "format": "date-time" },
+    "ultimo_reporte": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
 }

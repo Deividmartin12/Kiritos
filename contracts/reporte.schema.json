@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reporte",
+  "description": "Lo que envia UNA persona. Se asocia a una incidencia agrupada. La foto es opcional.",
+  "type": "object",
+  "required": ["id", "incidencia_id", "identidad", "tipo_identidad", "lat", "lon", "geohash", "clasificacion", "fecha"],
+  "properties": {
+    "id": { "type": "string" },
+    "incidencia_id": { "type": "string" },
+    "identidad": { "type": "string", "description": "Identificador de Cognito (invitado o cuenta). Sirve para contar personas distintas." },
+    "tipo_identidad": { "enum": ["invitado", "cuenta"] },
+    "descripcion": { "type": "string", "maxLength": 1000 },
+    "foto_key": { "type": "string", "description": "Clave en S3. Ausente si la persona omitio la foto." },
+    "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+    "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+    "geohash": { "type": "string" },
+    "clasificacion": { "$ref": "clasificacion.schema.json" },
+    "fecha": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

@@ -1,13 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Clasificacion",
+  "description": "Salida del modelo para UN reporte. conflicto=true cuando la foto y el texto se contradicen.",
   "type": "object",
   "required": ["tipo", "severidad", "confianza"],
   "properties": {
     "tipo": { "enum": ["inundacion", "atoro", "otro"] },
     "severidad": { "enum": ["baja", "media", "alta"] },
     "confianza": { "type": "number", "minimum": 0, "maximum": 1 },
-    "resumen": { "type": "string" }
+    "resumen": { "type": "string", "maxLength": 300 },
+    "conflicto": { "type": "boolean", "default": false }
   },
   "additionalProperties": false
 }

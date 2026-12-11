@@ -1,6 +1,6 @@
 # Diagrama de arquitectura: reporte de incidencias
 
-Archivo: [`arquitectura-incidencias.drawio`](./arquitectura-incidencias.drawio) (versión "Arquitectura MVP v3").
+Archivo: [`arquitectura-incidencias.drawio`](./arquitectura-incidencias.drawio) (versión "Arquitectura MVP v4").
 
 Se abre con [diagrams.net](https://app.diagrams.net) o con la extensión Draw.io de VS Code / Kiro.
 
@@ -22,11 +22,12 @@ Un sistema para que los ciudadanos reporten incidencias urbanas (inundación, at
 | Amplify Hosting | Aloja una sola app web: `/` y `/reportar` para el ciudadano, `/admin` para la municipalidad. El mapa usa MapLibre. |
 | Amazon Cognito | Acceso de invitado, login opcional y grupo `municipalidad`. |
 | API Gateway WebSocket | Canal del chat y de los avisos en vivo al panel. |
-| Lambda Chatbot | Atiende el chat y los eventos `$connect`/`$disconnect`. Coordina Bedrock, Location, S3 y DynamoDB. |
-| Amazon Bedrock | Modelo multimodal que analiza foto y texto y devuelve la clasificación en JSON. |
+| Lambda Chatbot | Atiende el chat y los eventos `$connect`/`$disconnect`. Coordina Bedrock, Location, S3 y DynamoDB, y agrupa los reportes por cercanía. |
+| Amazon Bedrock | Modelo multimodal que analiza el texto y la foto (si existe) y devuelve la clasificación en JSON. |
 | Amazon Location Service | Geocodifica la dirección y sirve los mapas. |
 | Amazon S3 | Almacena las fotos, subidas con URL prefirmada. |
-| DynamoDB `Incidencias` | Tabla principal, con Streams activado. |
+| DynamoDB `Reportes` | Un registro por persona y envío. La foto es opcional. |
+| DynamoDB `Incidencias` | Casos agrupados por cercanía, tipo y tiempo. Es el pin del mapa. Streams activado. |
 | DynamoDB `Conversaciones` | Estado del chat, con TTL. |
 | DynamoDB `Conexiones` | Conexiones WebSocket de los paneles conectados. |
 | API Gateway HTTP API | Rutas `/incidencias` y `/admin/...`. |
@@ -41,13 +42,15 @@ Los números de abajo coinciden con las etiquetas de las flechas del diagrama.
 
 1. Abre la web (`/` y `/reportar`, con mapa MapLibre).
 2. Entra como invitado o con login opcional (Cognito).
-3. Sube la foto a S3 con URL prefirmada.
+3. Sube la foto, que es opcional, a S3 con URL prefirmada.
 4. Abre el chat por WebSocket.
 5. API Gateway invoca a Lambda Chatbot.
-6. Lambda Chatbot lee la foto de S3.
-7. Envía foto y texto a Bedrock y recibe la clasificación en JSON.
+6. Lambda Chatbot lee la foto de S3, si existe.
+7. Envía el texto y la foto opcional a Bedrock y recibe la clasificación en JSON.
 8. Geocodifica la dirección con Location Service.
-9. Guarda la incidencia en `Incidencias`. En 9b lee y guarda el estado del chat en `Conversaciones`.
+9. Guarda el reporte en `Reportes`.
+9b. Busca incidencias cercanas del mismo tipo y reciente (por geohash) y crea una incidencia nueva o suma el reporte a la existente en `Incidencias`.
+9c. Lee y guarda el estado del chat en `Conversaciones`.
 10. El mapa pide `GET /incidencias` al HTTP API.
 11. API Gateway invoca a Lambda API.
 12. Lambda API lee y actualiza `Incidencias`.
@@ -62,13 +65,14 @@ Los números de abajo coinciden con las etiquetas de las flechas del diagrama.
 
 ### Aviso en vivo (13 a 15)
 
-13. El Stream de `Incidencias` dispara Lambda Notificar cuando hay una incidencia nueva.
+13. El Stream de `Incidencias` dispara Lambda Notificar cuando hay una incidencia nueva o cambia su prioridad.
 14. Lambda Notificar lee las conexiones del panel en `Conexiones`.
 15. Envía el aviso a cada panel con `postToConnection` por el WebSocket.
 
 ## Convenciones del diagrama
 
-- Pines del mapa: azul = inundación, naranja = atoro, gris = otro.
+- Reporte = lo que envía una persona. Incidencia = caso agrupado; es lo que se dibuja como pin, con el número de personas distintas.
+- Pines del mapa: azul = inundación, naranja = atoro, gris = otro. La prioridad se muestra con tamaño o anillo, no con el color del tipo.
 - `/admin` está protegido por el grupo `municipalidad`, y la API verifica el grupo.
 - Fase 2 (plus): notificaciones con SNS. No está dibujada.
 
@@ -79,5 +83,10 @@ Todos los recursos regionales deben crearse en la Región asignada al proyecto. 
 ## Cómo editar
 
 1. Abre el `.drawio` y edita.
-2. Si cambias la arquitectura, actualiza el nombre de la página (por ejemplo "Arquitectura MVP v4") y este README.
+2. Si cambias la arquitectura, actualiza el nombre de la página (por ejemplo "Arquitectura MVP v5") y este README.
 3. Mantén la numeración de las flechas consistente con la sección Flujos.
+
+## Notas del diagrama v4
+
+- El diagrama se generó sin verlo renderizado. Algunas flechas pueden cruzarse o solaparse con los íconos; reordénalas en draw.io si es necesario.
+- Las reglas de agrupación, la prioridad y las tablas están en [`docs/modelo-datos.md`](../docs/modelo-datos.md). Las decisiones pendientes, en [`docs/decisiones.md`](../docs/decisiones.md).
