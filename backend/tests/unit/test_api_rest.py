@@ -1,0 +1,201 @@
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from common.auth import Usuario, usuario_desde_evento
+from common.models import Clasificacion, Incidencia, Reporte
+from common.repositorios.incidencias import RepositorioIncidencias
+from common.repositorios.reportes import RepositorioReportes
+from functions.api_rest import dependencias
+from functions.api_rest.main import app
+
+AHORA = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
+PERSONAL = Usuario("staff", frozenset({"municipalidad"}))
+CIUDADANO = Usuario("ana", frozenset())
+
+
+def incidencia(iid, estado="pendiente_validacion", minutos=0) -> Incidencia:
+    return Incidencia(
+        id=iid, tipo="inundacion", severidad="media", prioridad="media", num_reportes=1,
+        num_personas=1, con_foto=False, lat=-12.0, lon=-77.0, geohash="6mc7ytz", estado=estado,
+        creada=AHORA, ultimo_reporte=AHORA + timedelta(minutes=minutos),
+    )
+
+
+def reporte(rid, iid, persona="ana", minutos=0) -> Reporte:
+    return Reporte(
+        id=rid, incidencia_id=iid, identidad=persona, tipo_identidad="cuenta", lat=-12.0,
+        lon=-77.0, geohash="6mc7ytz", fecha=AHORA + timedelta(minutes=minutos),
+        clasificacion=Clasificacion(tipo="inundacion", severidad="media", confianza=0.9),
+    )
+
+
+@pytest.fixture
+def repos(dynamodb):
+    return (
+        RepositorioIncidencias(dynamodb.Table("Incidencias")),
+        RepositorioReportes(dynamodb.Table("Reportes")),
+    )
+
+
+@pytest.fixture
+def cliente(repos):
+    """Cliente de prueba. `cliente.usuario` fija quien llama (None = sin token)."""
+    incidencias, reportes = repos
+    app.dependency_overrides[dependencias.repo_incidencias] = lambda: incidencias
+    app.dependency_overrides[dependencias.repo_reportes] = lambda: reportes
+
+    def usuario():
+        if c.usuario is None:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=401, detail="Autenticacion requerida")
+        return c.usuario
+
+    app.dependency_overrides[dependencias.usuario_actual] = usuario
+    c = TestClient(app)
+    c.usuario = None
+    yield c
+    app.dependency_overrides.clear()
+
+
+# --- publico ---------------------------------------------------------------------------------
+
+
+def test_publico_lista_solo_abiertas_sin_autenticacion(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a", "pendiente_validacion", 1))
+    inc.crear(incidencia("b", "validada", 3))
+    inc.crear(incidencia("c", "resuelta", 5))
+    inc.crear(incidencia("d", "descartada", 6))
+    r = cliente.get("/publico/incidencias")
+    assert r.status_code == 200
+    assert [i["id"] for i in r.json()] == ["b", "a"]
+
+
+def test_publico_filtra_por_estado_y_rechaza_cerrados(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a", "validada"))
+    assert [i["id"] for i in cliente.get("/publico/incidencias?estado=validada").json()] == ["a"]
+    assert cliente.get("/publico/incidencias?estado=resuelta").status_code == 422
+
+
+def test_publico_detalle_oculta_cerradas_y_no_expone_version(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a", "validada"))
+    inc.crear(incidencia("b", "resuelta"))
+    r = cliente.get("/publico/incidencias/a")
+    assert r.status_code == 200 and "version" not in r.json()
+    assert cliente.get("/publico/incidencias/b").status_code == 404
+    assert cliente.get("/publico/incidencias/zzz").status_code == 404
+
+
+# --- ciudadano -------------------------------------------------------------------------------
+
+
+def test_ciudadano_requiere_token(cliente):
+    assert cliente.get("/ciudadano/reportes").status_code == 401
+
+
+def test_ciudadano_ve_solo_sus_reportes_recientes_primero(cliente, repos):
+    _, rep = repos
+    rep.guardar(reporte("r1", "i1", "ana", 0))
+    rep.guardar(reporte("r2", "i2", "ana", 10))
+    rep.guardar(reporte("r3", "i1", "luis", 5))
+    cliente.usuario = CIUDADANO
+    r = cliente.get("/ciudadano/reportes")
+    assert r.status_code == 200
+    assert [x["id"] for x in r.json()] == ["r2", "r1"]
+
+
+# --- admin -----------------------------------------------------------------------------------
+
+
+def test_admin_rechaza_sin_token_y_sin_grupo(cliente):
+    assert cliente.get("/admin/incidencias").status_code == 401
+    cliente.usuario = CIUDADANO
+    assert cliente.get("/admin/incidencias").status_code == 403
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"}).status_code == 403
+
+
+def test_admin_lista_por_estado(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a", "pendiente_validacion"))
+    inc.crear(incidencia("b", "validada"))
+    cliente.usuario = PERSONAL
+    assert [i["id"] for i in cliente.get("/admin/incidencias").json()] == ["a"]
+    assert [i["id"] for i in cliente.get("/admin/incidencias?estado=validada").json()] == ["b"]
+    assert cliente.get("/admin/incidencias?estado=xx").status_code == 422
+
+
+def test_admin_detalle_con_reportes(cliente, repos):
+    inc, rep = repos
+    inc.crear(incidencia("a"))
+    rep.guardar(reporte("r1", "a", "ana"))
+    rep.guardar(reporte("r2", "a", "luis", 1))
+    cliente.usuario = PERSONAL
+    r = cliente.get("/admin/incidencias/a")
+    assert r.status_code == 200
+    assert r.json()["incidencia"]["id"] == "a"
+    assert {x["identidad"] for x in r.json()["reportes"]} == {"ana", "luis"}
+    assert len(cliente.get("/admin/incidencias/a/reportes").json()) == 2
+    assert cliente.get("/admin/incidencias/zzz").status_code == 404
+    assert cliente.get("/admin/incidencias/zzz/reportes").status_code == 404
+
+
+def test_admin_cambia_estado_y_sube_la_version(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a"))
+    cliente.usuario = PERSONAL
+    r = cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"})
+    assert r.status_code == 200 and r.json()["estado"] == "validada"
+    registro = inc.obtener("a")
+    assert registro.incidencia.estado == "validada" and registro.version == 2
+
+
+def test_admin_estado_invalido_o_inexistente(cliente, repos):
+    cliente.usuario = PERSONAL
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "xx"}).status_code == 422
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"}).status_code == 404
+
+
+def test_admin_reintenta_ante_conflicto_y_da_409_si_persiste(cliente, repos, monkeypatch):
+    from common.repositorios._dynamo import ConflictoDeEscritura
+
+    inc, _ = repos
+    inc.crear(incidencia("a"))
+    cliente.usuario = PERSONAL
+    llamadas = []
+    original = inc.actualizar
+
+    def una_vez_falla(i, v):
+        llamadas.append(v)
+        if len(llamadas) == 1:
+            raise ConflictoDeEscritura("x")
+        return original(i, v)
+
+    monkeypatch.setattr(inc, "actualizar", una_vez_falla)
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"}).status_code == 200
+
+    def siempre_falla(i, v):
+        raise ConflictoDeEscritura("x")
+
+    monkeypatch.setattr(inc, "actualizar", siempre_falla)
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "resuelta"}).status_code == 409
+
+
+# --- identidad desde el evento de API Gateway ------------------------------------------------
+
+
+def test_usuario_desde_evento_http_api_y_rest_api():
+    http = {"requestContext": {"authorizer": {"jwt": {"claims": {
+        "sub": "u1", "cognito:groups": "[municipalidad otro]"}}}}}
+    rest = {"requestContext": {"authorizer": {"claims": {
+        "sub": "u2", "cognito:groups": "municipalidad,otro"}}}}
+    assert usuario_desde_evento(http).es_municipalidad
+    assert usuario_desde_evento(rest).es_municipalidad
+    sin_grupo = {"requestContext": {"authorizer": {"claims": {"sub": "u3"}}}}
+    assert not usuario_desde_evento(sin_grupo).es_municipalidad
+    assert usuario_desde_evento({}) is None
+    assert usuario_desde_evento(None) is None
