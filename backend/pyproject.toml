@@ -1,8 +1,8 @@
 [project]
 name = "incidencias-backend"
 version = "0.1.0"
-# Confirmar el runtime de Python soportado por Lambda antes de fijar la version.
-requires-python = ">=3.12"
+# Runtime de Lambda: python3.14.
+requires-python = ">=3.14,<3.15"
 dependencies = [
   "pydantic",
 ]
@@ -18,3 +18,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
+
+[tool.uv]
+# Es un conjunto de Lambdas, no una libreria instalable.
+package = false
