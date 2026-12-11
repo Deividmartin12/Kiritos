@@ -1,4 +1,225 @@
-// TODO: Mapa
+/**
+ * Mapa.tsx — Pantalla 1 pública (ruta /)
+ * RF05: genera reporte a partir de la conversación → navega a /reportar
+ */
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import MapaIncidencias from '../features/mapa/MapaIncidencias';
+import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
+import { useIncidencias } from '../features/incidencias/useIncidencias';
+import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
+import './mapa.css';
+
+// ─── Header ───────────────────────────────────────────────────────────────────
+
+function Header({ onReportar }: { onReportar: () => void }) {
+  return (
+    <header className="km-header">
+      <div className="km-header-id">
+        <div className="km-logo">
+          <svg width="24" height="24" viewBox="0 0 48 48" fill="none">
+            <circle cx="24" cy="24" r="24" fill="#2563EB"/>
+            <text x="24" y="31" textAnchor="middle" fontSize="20" fontWeight="bold" fill="white" fontFamily="system-ui">K</text>
+          </svg>
+        </div>
+        <div>
+          <span className="km-nombre">Kiritos</span>
+          <span className="km-sub">Mapa de emergencias · Perú</span>
+        </div>
+      </div>
+      <div className="km-header-acciones">
+        <a href="/admin" className="km-link-admin">Panel municipal</a>
+        <button className="km-btn-reportar" onClick={onReportar}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+          Reportar emergencia
+        </button>
+      </div>
+    </header>
+  );
+}
+
+// ─── Leyenda ──────────────────────────────────────────────────────────────────
+
+function Leyenda() {
+  return (
+    <div className="km-seccion">
+      <p className="km-label">Prioridad</p>
+      <div className="km-leyenda-filas">
+        {(['alta','media','baja'] as PrioridadNivel[]).map(p => (
+          <div key={p} className="km-leyenda-item">
+            <span className="km-punto" style={{ background: COLOR_PRIORIDAD[p] }}/>
+            <span>{ETIQUETA_PRIORIDAD[p]}</span>
+          </div>
+        ))}
+      </div>
+      <div className="km-leyenda-zona">
+        <div className="km-zona-muestra"/>
+        <span>Zona con múltiples reportes</span>
+      </div>
+    </div>
+  );
+}
+
+// ─── Filtros ──────────────────────────────────────────────────────────────────
+
+function Filtros({ filtros, setFiltros }: { filtros: ReturnType<typeof useIncidencias>['filtros']; setFiltros: ReturnType<typeof useIncidencias>['setFiltros'] }) {
+  function toggleSet(campo: 'tipos' | 'prioridades', val: string) {
+    setFiltros(prev => {
+      const s = new Set(prev[campo]);
+      s.has(val) ? s.delete(val) : s.add(val);
+      return { ...prev, [campo]: s };
+    });
+  }
+
+  return (
+    <div className="km-seccion">
+      <p className="km-label">Tipo</p>
+      <div className="km-chips">
+        {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => (
+          <button key={t} className={`km-chip ${filtros.tipos.has(t) ? 'km-chip-on' : ''}`}
+            onClick={() => toggleSet('tipos', t)}>
+            {ICONO_TIPO[t]} {ETIQUETA_TIPO[t]}
+          </button>
+        ))}
+      </div>
+      <p className="km-label" style={{ marginTop: 10 }}>Prioridad</p>
+      <div className="km-chips">
+        {(['alta','media','baja'] as PrioridadNivel[]).map(p => (
+          <button key={p} className={`km-chip ${filtros.prioridades.has(p) ? 'km-chip-on' : ''}`}
+            style={filtros.prioridades.has(p) ? { borderColor: COLOR_PRIORIDAD[p], color: COLOR_PRIORIDAD[p], background: `${COLOR_PRIORIDAD[p]}12` } : {}}
+            onClick={() => toggleSet('prioridades', p)}>
+            {p.charAt(0).toUpperCase() + p.slice(1)}
+          </button>
+        ))}
+      </div>
+      <label className="km-toggle">
+        <input type="checkbox" checked={filtros.soloActivas}
+          onChange={() => setFiltros(p => ({ ...p, soloActivas: !p.soloActivas }))} />
+        <span>Solo activas</span>
+      </label>
+    </div>
+  );
+}
+
+// ─── Tarjeta ──────────────────────────────────────────────────────────────────
+
+function tiempoCorto(iso: string): string {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (m < 1) return 'ahora';
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  return `${Math.floor(h/24)}d`;
+}
+
+function TarjetaInc({ inc, sel, onClick }: { inc: Incidencia; sel: boolean; onClick: () => void }) {
+  const activa = inc.estado !== 'resuelta' && inc.estado !== 'descartada';
+  const color  = COLOR_PRIORIDAD[inc.prioridad];
+  return (
+    <button className={`km-tarjeta ${sel ? 'km-tarjeta-sel' : ''} ${!activa ? 'km-tarjeta-off' : ''}`} onClick={onClick}>
+      <div className="km-tarjeta-cabeza">
+        <span className="km-tarjeta-icono">{ICONO_TIPO[inc.tipo]}</span>
+        <span className="km-tarjeta-tipo" style={{ color: activa ? color : '#9ca3af' }}>{ETIQUETA_TIPO[inc.tipo]}</span>
+        <span className="km-tarjeta-badge"
+          style={activa ? { background:`${color}15`, color, border:`1px solid ${color}45` } : {}}>
+          {inc.prioridad.charAt(0).toUpperCase() + inc.prioridad.slice(1)}
+        </span>
+        <span className="km-tarjeta-t">{tiempoCorto(inc.ultimo_reporte)}</span>
+      </div>
+      {inc.descripcion && <p className="km-tarjeta-desc">{inc.descripcion}</p>}
+      <div className="km-tarjeta-pie">
+        <span className="km-tarjeta-personas">👥 {inc.num_personas}</span>
+        {inc.num_personas >= 2 && <span className="km-zona-chip" style={{ background:`${color}12`, color }}>Zona activa</span>}
+        <span className="km-tarjeta-estado" style={{ color: COLOR_ESTADO[inc.estado] }}>
+          {ETIQUETA_ESTADO[inc.estado]}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+// ─── Panel ────────────────────────────────────────────────────────────────────
+
+function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, sel, onSel, abierto, onToggle }:
+  {
+    incidencias: Incidencia[]; cargando: boolean; error: string|null;
+    filtros: ReturnType<typeof useIncidencias>['filtros'];
+    setFiltros: ReturnType<typeof useIncidencias>['setFiltros'];
+    recargar: () => void; sel: Incidencia|null; onSel: (i: Incidencia|null) => void;
+    abierto: boolean; onToggle: () => void;
+  }) {
+
+  const activas   = incidencias.filter(i => i.estado !== 'resuelta' && i.estado !== 'descartada');
+  const inactivas = incidencias.filter(i => i.estado === 'resuelta' || i.estado === 'descartada');
+
+  return (
+    <aside className={`km-panel ${abierto ? 'km-panel-open' : 'km-panel-closed'}`}>
+      <button className="km-toggle-btn" onClick={onToggle} title={abierto ? 'Colapsar' : 'Expandir'}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
+          style={{ transform: abierto ? 'none' : 'rotate(180deg)', transition: 'transform .2s' }}>
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
+      </button>
+
+      <div className={`km-panel-body ${abierto ? '' : 'km-panel-body-hidden'}`}>
+        <Leyenda />
+        <Filtros filtros={filtros} setFiltros={setFiltros} />
+
+        <div className="km-seccion km-lista-seccion">
+          <div className="km-lista-cabeza">
+            <p className="km-label">
+              Incidencias
+              <span className="km-badge-azul">{incidencias.length}</span>
+            </p>
+            <button className="km-btn-icon" onClick={recargar} title="Recargar">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+            </button>
+          </div>
+
+          {cargando && <div className="km-loading"><div className="km-spin"/>Cargando…</div>}
+          {error   && <div className="km-error">{error} <button className="km-link" onClick={recargar}>Reintentar</button></div>}
+          {!cargando && !error && incidencias.length === 0 && <p className="km-empty">Sin incidencias con los filtros actuales.</p>}
+
+          <div className="km-lista">
+            {activas.map(i => <TarjetaInc key={i.id} inc={i} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
+            {!filtros.soloActivas && inactivas.length > 0 && (
+              <>
+                <p className="km-sep-label">Resueltas / descartadas</p>
+                {inactivas.map(i => <TarjetaInc key={i.id} inc={i} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+// ─── Página ───────────────────────────────────────────────────────────────────
+
 export default function Mapa() {
-  return null;
+  const navigate = useNavigate();
+  const { incidencias, cargando, error, filtros, setFiltros, recargar } = useIncidencias();
+  const [sel,    setSel]    = useState<Incidencia|null>(null);
+  const [abierto, setAbierto] = useState(true);
+
+  return (
+    <div className="km-pagina">
+      <Header onReportar={() => navigate('/reportar')} />
+      <div className="km-cuerpo">
+        <Panel
+          incidencias={incidencias} cargando={cargando} error={error}
+          filtros={filtros} setFiltros={setFiltros} recargar={recargar}
+          sel={sel} onSel={setSel} abierto={abierto} onToggle={() => setAbierto(p => !p)}
+        />
+        <div className="km-mapa-area">
+          <MapaIncidencias incidencias={incidencias} cargando={cargando} seleccionada={sel} onSeleccionar={setSel} />
+        </div>
+      </div>
+    </div>
+  );
 }
