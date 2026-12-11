@@ -11,6 +11,10 @@ EstadoIncidencia = Literal[
     "pendiente_validacion", "validada", "en_atencion", "resuelta", "descartada"
 ]
 TipoIdentidad = Literal["invitado", "cuenta"]
+Paso = Literal[
+    "inicio", "ubicacion", "foto", "clasificando", "cercanos", "confirmacion", "guardado"
+]
+RolConexion = Literal["municipalidad"]
 
 
 class Clasificacion(BaseModel):
@@ -62,4 +66,38 @@ class Incidencia(BaseModel):
     creada: datetime
     ultimo_reporte: datetime
 
-# TODO: Conversacion
+
+
+class Conversacion(BaseModel):
+    """Estado del chat de una persona (solo uso interno; no esta en /contracts).
+
+    Un registro por identidad. `ttl` (segundos desde epoch) hace que DynamoDB borre las
+    conversaciones abandonadas.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    identidad: str
+    tipo_identidad: TipoIdentidad
+    paso: Paso
+    descripcion: str | None = Field(default=None, max_length=1000)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    foto_key: str | None = None
+    clasificacion: Clasificacion | None = None
+    incidencia_cercana_id: str | None = None
+    connection_id: str | None = None
+    actualizada: datetime
+    ttl: int = Field(ge=0)
+
+
+class Conexion(BaseModel):
+    """Conexion WebSocket de un panel de la municipalidad (solo uso interno)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    connection_id: str
+    identidad: str
+    rol: RolConexion
+    conectada: datetime
+    ttl: int = Field(ge=0)

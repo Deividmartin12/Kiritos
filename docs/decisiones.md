@@ -16,9 +16,12 @@ Estado: **Decidida** (acordada con el equipo) o **Pendiente** (falta decidir o v
 | 10 | Clasificación con una sola llamada multimodal (foto + texto) a Bedrock; salida JSON validada con Pydantic | Decidida | El texto se trata como dato, nunca como instrucción |
 | 11 | **La foto es opcional.** La descripción es obligatoria | Decidida | No bloquear a quien no puede fotografiar. Un reporte sin foto o con conflicto queda como `pendiente_validacion` |
 | 12 | Se separa **Reporte** (lo que envía una persona) de **Incidencia** (caso agrupado) | Decidida | Permite subir la prioridad según cuántas personas distintas reportan lo mismo |
-| 13 | Agrupación por geohash + mismo tipo + ventana de tiempo, contando personas distintas | Decidida (parámetros pendientes) | Ver `modelo-datos.md`. Radio y ventana se calibran con datos reales y con la municipalidad |
+| 13 | Agrupación por geohash + mismo tipo + ventana de tiempo, contando personas distintas | Decidida. Lógica implementada y probada; falta la parte con DynamoDB | Ver `modelo-datos.md`. Radio y ventana se calibran con datos reales y con la municipalidad |
 | 14 | La prioridad nunca baja automáticamente | Decidida | Un caso grave no debe perder prioridad por pocos reportes |
 | 15 | Modelos de Bedrock con visión solo se invocan con perfiles de inferencia (`us.*` o `global.*`), que pueden procesar la solicitud en otras Regiones | **Pendiente** | Choca con la regla del proyecto de no usar acciones entre Regiones. Decidir antes de enviar fotos reales. Preferir `us.*` sobre `global.*` |
 | 16 | Modelo de clasificación: Nova 2 Lite funciona sin trámites. Claude requiere enviar el formulario de uso de Anthropic | **Pendiente** | Prueba inicial con 8 fotos de Wikimedia: 5/7 aciertos con etiqueta. Falta probar con fotos reales y con texto |
-| 17 | Parámetros de agrupación: radio (150 a 200 m) y ventana (2 a 6 h) | **Pendiente** | Valores de partida. Confirmar con la municipalidad |
+| 17 | Parámetros de agrupación: radio 100 m, ventana 4 h, umbral de 3 personas, precisión de geohash 7 | **Pendiente** | Valores de partida. El radio no puede superar el lado de la celda (ver `modelo-datos.md`). Confirmar con la municipalidad |
 | 18 | Retención y privacidad de fotos (tiempo, acceso, visibilidad en el mapa público) | **Pendiente** | Las fotos pueden mostrar personas o matrículas |
+| 19 | Una tabla `Conversaciones` por identidad (no por conexión), con TTL provisional de 24 h | **Pendiente** | Permite retomar la conversación al reconectar. Confirmar el tiempo |
+| 20 | `Conexiones` solo para paneles de la municipalidad, con índice por rol y TTL de 3 h | **Pendiente** | El WebSocket dura como máximo 2 h. Las conexiones del chat ciudadano no se guardan aparte |
+| 21 | Control de concurrencia con atributo `version` solo en la base de datos | Decidida | No forma parte del contrato con el frontend |
