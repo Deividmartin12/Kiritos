@@ -15,6 +15,7 @@ dev = [
     "ruff",
     "boto3",
     "moto",
+    "httpx",
     "botocore[crt]>=1.44.23",
 ]
 
