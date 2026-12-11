@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Incidencia",
+  "type": "object",
+  "required": ["id", "tipo", "severidad", "lat", "lon", "estado", "fecha"],
+  "properties": {
+    "id": { "type": "string" },
+    "tipo": { "enum": ["inundacion", "atoro", "otro"] },
+    "severidad": { "enum": ["baja", "media", "alta"] },
+    "confianza": { "type": "number" },
+    "lat": { "type": "number" },
+    "lon": { "type": "number" },
+    "descripcion": { "type": "string" },
+    "foto_key": { "type": "string" },
+    "estado": { "enum": ["pendiente_validacion", "validada", "en_atencion", "resuelta", "descartada"] },
+    "fecha": { "type": "string", "format": "date-time" }
+  }
+}

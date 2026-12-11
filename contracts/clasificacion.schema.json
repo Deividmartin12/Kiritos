@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Clasificacion",
+  "type": "object",
+  "required": ["tipo", "severidad", "confianza"],
+  "properties": {
+    "tipo": { "enum": ["inundacion", "atoro", "otro"] },
+    "severidad": { "enum": ["baja", "media", "alta"] },
+    "confianza": { "type": "number", "minimum": 0, "maximum": 1 },
+    "resumen": { "type": "string" }
+  },
+  "additionalProperties": false
+}

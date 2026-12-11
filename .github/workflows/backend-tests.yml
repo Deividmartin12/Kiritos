@@ -1,0 +1,8 @@
+name: backend-tests
+on: [pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: instalar Python, dependencias de backend (extras dev y api), ejecutar ruff y pytest

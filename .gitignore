@@ -1,0 +1,22 @@
+# Node / frontend
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# CDK
+cdk.out/
+# Mantener cdk.context.json versionado (NO ignorarlo)
+
+# Sistema / editor
+.DS_Store
+.idea/

@@ -1,0 +1,3 @@
+# Fijar versiones exactas al crear el entorno (pip freeze) y subir el resultado.
+aws-cdk-lib
+constructs

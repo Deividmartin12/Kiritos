@@ -1,0 +1,8 @@
+name: frontend-tests
+on: [pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # TODO: instalar Node, npm ci, lint y build en frontend/

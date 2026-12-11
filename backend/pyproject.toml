@@ -1,0 +1,20 @@
+[project]
+name = "incidencias-backend"
+version = "0.1.0"
+# Confirmar el runtime de Python soportado por Lambda antes de fijar la version.
+requires-python = ">=3.12"
+dependencies = [
+  "pydantic",
+]
+
+[project.optional-dependencies]
+# Solo para la Lambda api_rest (no instalar en chat_ws)
+api = ["fastapi", "mangum"]
+dev = ["pytest", "ruff", "boto3", "moto"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
