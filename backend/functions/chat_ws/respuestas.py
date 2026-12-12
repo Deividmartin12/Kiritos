@@ -175,6 +175,7 @@ def guardado(incidencia_id: str, estado: EstadoIncidencia, unida: bool) -> Guard
     texto += " Gracias por avisar."
     if estado == "pendiente_validacion":
         texto += " El personal lo revisará pronto."
+    texto += " Si quieres reportar otra situación, cuéntame qué está ocurriendo."
     return Guardado(texto=texto, incidencia_id=incidencia_id, estado=estado)
 
 

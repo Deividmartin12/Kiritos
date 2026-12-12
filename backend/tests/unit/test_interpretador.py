@@ -116,6 +116,12 @@ def test_direccion_se_devuelve_tal_como_la_escribio_la_persona():
     assert resultado.direccion == "JR. LAS FLORES 120"
 
 
+def test_direccion_con_tildes_que_la_persona_no_puso_se_acepta_como_la_escribio():
+    texto = "hay un atoro en eguren con escriva de balaguer"
+    resultado, _ = entender(texto, cliente=modelo(direccion="eguren con escrivá de balaguer"))
+    assert resultado.direccion == "eguren con escriva de balaguer"
+
+
 @pytest.mark.parametrize(
     "direccion",
     [

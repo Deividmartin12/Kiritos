@@ -136,6 +136,15 @@ def _extraer_json(texto: str) -> dict:
     return datos
 
 
+def _plegar(texto: str) -> str:
+    """Minusculas y sin tildes, letra por letra: conserva la longitud y las posiciones."""
+    letras = []
+    for c in texto.lower():
+        base = "".join(
+            d for d in unicodedata.normalize("NFD", c) if unicodedata.category(d) != "Mn"
+        )
+        letras.append(base if len(base) == 1 else c)
+    return "".join(letras)
 def _direccion_literal(candidata: str | None, texto: str) -> str | None:
     """La direccion solo vale si esta escrita tal cual en el mensaje. Se devuelve ese fragmento."""
     if not candidata:
@@ -143,11 +152,12 @@ def _direccion_literal(candidata: str | None, texto: str) -> str | None:
     candidata = candidata.strip()
     if not _MIN_DIRECCION <= len(candidata) <= MAX_DIRECCION:
         return None
-    posicion = texto.lower().find(candidata.lower())
+    # Sin distinguir mayusculas ni tildes: el modelo suele corregir "escriva" a "escrivá". Se
+    # devuelve el fragmento tal como lo escribio la persona, nunca el texto del modelo.
+    posicion = _plegar(texto).find(_plegar(candidata))
     if posicion == -1:
         return None
-    fragmento = texto[posicion : posicion + len(candidata)]
-    return fragmento if fragmento.lower() == candidata.lower() else None
+    return texto[posicion : posicion + len(candidata)]
 
 
 def _consultar_modelo(texto: str, paso: Paso, modelo_id: str, cliente) -> _SalidaModelo:
