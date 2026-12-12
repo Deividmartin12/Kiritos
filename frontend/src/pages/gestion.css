@@ -178,3 +178,16 @@
   .ge-lateral > * { flex: 0 0 auto; min-width: 190px; }
   .ge-rapidos { padding: 8px 10px; }
 }
+
+/* Avisos en vivo */
+.ge-vivo { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.ge-vivo-en_vivo { background: #f0fdf4; color: #16a34a; border: 1px solid #bbf7d0; }
+.ge-vivo-en_vivo svg { animation: ge-latido 1.6s ease-in-out infinite; }
+.ge-vivo-conectando, .ge-vivo-reconectando { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+@keyframes ge-latido { 50% { opacity: .35; } }
+.ge-fila-nueva td { animation: ge-resaltar 10s ease-out; }
+@keyframes ge-resaltar { 0%, 30% { background: #fef9c3; } 100% { background: transparent; } }
+@media (prefers-reduced-motion: reduce) {
+  .ge-vivo-en_vivo svg, .ge-fila-nueva td { animation: none; }
+  .ge-fila-nueva td { background: #fefce8; }
+}

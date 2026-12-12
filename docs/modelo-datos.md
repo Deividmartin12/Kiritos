@@ -125,7 +125,7 @@ Patrones de acceso: guardar en `$connect`; borrar en `$disconnect`; listar por r
 
 - **`Conversaciones`:** al leer, comparar `ttl` con la hora actual y tratar una conversación vencida como inexistente. Si no, una persona que vuelva al día siguiente retomaría una conversación vieja en lugar de empezar una nueva.
 - **`Conexiones`:** al listar el panel, descartar las conexiones con `ttl` vencido, y borrar las que `postToConnection` indique que ya no existen.
-- `Conversaciones`: ya la hace `RepositorioConversaciones.obtener`. `Conexiones`: queda para su repositorio, que sigue pendiente.
+- `Conversaciones`: ya la hace `RepositorioConversaciones.obtener`. `Conexiones`: la hacen `RepositorioConexiones.listar_panel` (descarta vencidas) y la Lambda Notificar (borra las que `postToConnection` da por cerradas).
 
 ### Protecciones a definir en la infraestructura (CDK)
 
@@ -158,7 +158,7 @@ Patrones de acceso: guardar en `$connect`; borrar en `$disconnect`; listar por r
 - `backend/common/geohash.py`: codificar, decodificar, vecinos y distancia (sin dependencias externas).
 - `backend/common/agrupacion.py`: lógica pura de agrupación. Las pruebas están en `tests/unit/test_geohash.py` y `test_agrupacion.py`.
 - `backend/common/repositorios/`: `incidencias.py` y `reportes.py` (probados con `moto`, sin tocar AWS). `esquemas.py` define las claves e índices; `infra/stacks/data_stack.py` debe definir los mismos.
-- `conversaciones.py` (repositorio de `Conversaciones`) y `guardado.py` (transacción que escribe el reporte y su incidencia juntos). Falta el repositorio de `Conexiones` (esquema y modelo ya están).
+- `conversaciones.py` (repositorio de `Conversaciones`) y `guardado.py` (transacción que escribe el reporte y su incidencia juntos). `conexiones.py` (repositorio de `Conexiones`, paneles conectados por WebSocket).
 - **Guardado atómico:** el reporte y la incidencia se escriben con una sola `TransactWriteItems`. Cada escritura es condicional: el reporte solo se crea si no existe, la incidencia nueva solo si no existe, y una incidencia existente solo si su `version` es la esperada. Así el conteo de reportes y de personas siempre coincide con las filas de `Reportes`.
 - **"Sin evidencia":** una incidencia con `severidad` alta y `con_foto` falso se muestra al personal con la marca "sin evidencia". No hay un campo aparte: el panel la deduce de esos dos campos.
 - **Control de concurrencia:** cada incidencia guarda un atributo `version` (solo en la base de datos, no en el modelo ni en `contracts/`). `actualizar()` solo se aplica si la versión no cambió; si no, lanza `ConflictoDeEscritura` y quien llama debe releer y reintentar.

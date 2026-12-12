@@ -1,6 +1,6 @@
 """Servidor LOCAL para desarrollo. No se despliega.
 
-Usa DynamoDB y Cognito simulados (moto) con datos de ejemplo y trata a todas las llamadas como gerente de
+Usa DynamoDB simulado (moto) con datos de ejemplo y trata a todas las llamadas como trabajador de
 la municipalidad, asi que no hay AWS ni login. Los datos se pierden al detenerlo.
 
     uv run uvicorn dev_server:app --port 8000
@@ -23,7 +23,6 @@ from common.auth import Usuario
 from common.models import Clasificacion, Incidencia, Reporte
 from common.repositorios.esquemas import TABLAS
 from common.repositorios.incidencias import RepositorioIncidencias
-from common.repositorios.operadores import RepositorioOperadores
 from common.repositorios.reportes import RepositorioReportes
 from functions.api_rest import dependencias
 from functions.api_rest.main import app
@@ -65,20 +64,10 @@ for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
             )
         )
 
-# Cognito simulado: pool con los dos grupos y dos operadores de ejemplo.
-_cognito = boto3.client("cognito-idp", region_name="us-east-2")
-_pool = _cognito.create_user_pool(PoolName="local", UsernameAttributes=["email"])["UserPool"]["Id"]
-for _grupo in ("operador", "gerente"):
-    _cognito.create_group(UserPoolId=_pool, GroupName=_grupo)
-_operadores = RepositorioOperadores(_cognito, _pool)
-_operadores.crear("ana.operadora@ejemplo.pe", "Ana Operadora")
-_operadores.crear("beto.operador@ejemplo.pe", "Beto Operador")
-
-app.dependency_overrides[dependencias.repo_operadores] = lambda: _operadores
 app.dependency_overrides[dependencias.repo_incidencias] = lambda: _incidencias
 app.dependency_overrides[dependencias.repo_reportes] = lambda: _reportes
 app.dependency_overrides[dependencias.usuario_actual] = lambda: Usuario(
-    "dev-personal", frozenset({"gerente"})
+    "dev-personal", frozenset({"municipalidad"})
 )
 app.add_middleware(
     CORSMiddleware,

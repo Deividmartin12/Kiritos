@@ -10,12 +10,15 @@ dependencies = [
 [project.optional-dependencies]
 # Solo para la Lambda api_rest (no instalar en chat_ws)
 api = ["fastapi", "mangum"]
+# Solo para la Lambda autorizador_ws (valida el token de Cognito al abrir el WebSocket)
+autorizador = ["pyjwt[crypto]"]
 dev = [
     "pytest",
     "ruff",
     "boto3",
     "moto[cognitoidp]",
     "httpx",
+    "pyjwt[crypto]",
     "uvicorn",
     "botocore[crt]>=1.44.23",
 ]

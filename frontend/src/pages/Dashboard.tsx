@@ -213,8 +213,7 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="db-header-nav">
-          <a href="/municipalidad/gerente/operadores" className="db-nav-link">Operadores</a>
-          <a href="/municipalidad/operador" className="db-nav-link">Gestión operador</a>
+          <a href="/municipalidad/gestion" className="db-nav-link">Gestión</a>
           {hayCognito && (
             <button className="db-nav-link" onClick={() => void cerrarSesion()} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
               Salir

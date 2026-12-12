@@ -11,8 +11,7 @@ from functions.api_rest import dependencias
 from functions.api_rest.main import app
 
 AHORA = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
-PERSONAL = Usuario("staff", frozenset({"operador"}))
-GERENTE = Usuario("jefe", frozenset({"gerente"}))
+PERSONAL = Usuario("staff", frozenset({"municipalidad"}))
 CIUDADANO = Usuario("ana", frozenset())
 
 
@@ -191,9 +190,9 @@ def test_admin_reintenta_ante_conflicto_y_da_409_si_persiste(cliente, repos, mon
 
 def test_usuario_desde_evento_http_api_y_rest_api():
     http = {"requestContext": {"authorizer": {"jwt": {"claims": {
-        "sub": "u1", "cognito:groups": "[operador otro]"}}}}}
+        "sub": "u1", "cognito:groups": "[municipalidad otro]"}}}}}
     rest = {"requestContext": {"authorizer": {"claims": {
-        "sub": "u2", "cognito:groups": "gerente,otro"}}}}
+        "sub": "u2", "cognito:groups": "municipalidad,otro"}}}}
     assert usuario_desde_evento(http).es_personal
     assert usuario_desde_evento(rest).es_personal
     sin_grupo = {"requestContext": {"authorizer": {"claims": {"sub": "u3"}}}}
@@ -232,14 +231,7 @@ def test_admin_patch_incidencia_valida_cuerpo_y_permisos(cliente, repos):
     assert cliente.patch("/admin/incidencias/a", json={"prioridad": "alta"}).status_code == 403
 
 
-def test_gerente_tambien_accede_al_panel(cliente, repos):
-    inc, _ = repos
-    inc.crear(incidencia("a"))
-    cliente.usuario = GERENTE
-    assert cliente.get("/admin/incidencias").status_code == 200
-    assert cliente.patch("/admin/incidencias/a", json={"prioridad": "alta"}).status_code == 200
-
-
 def test_grupo_ajeno_no_es_personal(cliente):
-    cliente.usuario = Usuario("x", frozenset({"municipalidad", "otro"}))
+    # Los grupos anteriores (operador, gerente) ya no dan acceso.
+    cliente.usuario = Usuario("x", frozenset({"operador", "gerente", "otro"}))
     assert cliente.get("/admin/incidencias").status_code == 403

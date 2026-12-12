@@ -1,8 +1,9 @@
-"""Cognito para el personal de la municipalidad (operador y gerente).
+"""Cognito para los trabajadores de la municipalidad.
 
 - Sin auto-registro: las cuentas las crea un administrador.
 - MFA obligatorio con app autenticadora (TOTP). No usa SMS: no requiere configurar SNS.
-- Dos grupos, uno por rol: `operador` y `gerente`. La API y el frontend leen `cognito:groups`.
+- Un solo grupo, `municipalidad`: da acceso a todo el panel. La API y el frontend leen
+  `cognito:groups`. Las cuentas se crean desde la consola o la CLI de Cognito, no desde la app.
 - El cliente web no usa secreto (es una app de navegador) y solo permite inicio SRP.
 """
 from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
@@ -10,8 +11,7 @@ from aws_cdk import aws_cognito as cognito
 from constructs import Construct
 
 GRUPOS_PERSONAL = {
-    "operador": "Gestiona incidencias: lista, mapa, estado y prioridad",
-    "gerente": "Todo lo del operador y el dashboard de toda la gestión",
+    "municipalidad": "Trabajador de la municipalidad: gestión de incidencias y dashboard",
 }
 
 

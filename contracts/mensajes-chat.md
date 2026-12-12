@@ -42,6 +42,24 @@ Cada elemento de `opciones` tiene `valor` (igual que el `valor` de `accion`) y `
 
 `mensaje_invalido`, `demasiados_mensajes`, `ubicacion_invalida`, `foto_invalida`, `servicio_no_disponible`, `no_autorizado`.
 
+## Avisos al panel
+
+Al conectar, la URL lleva `canal` (obligatorio). El ciudadano usa `?canal=chat&invitado=<id>`, donde el id lo genera el navegador (16 a 64 caracteres: letras, números, `-` y `_`), o `?canal=chat&token=<ID token>` si tiene cuenta. Lo valida `backend/functions/autorizador_ws`. El servidor local (`dev_chat.py`) acepta además `?identidad=` para pruebas.
+
+El panel de la municipalidad usa el mismo WebSocket, abierto con `?canal=panel&token=<ID token>`. Solo los trabajadores de la municipalidad (grupo `municipalidad`) pueden abrirlo; si no, `$connect` responde 403. La conexión se guarda en `Conexiones` y se borra en `$disconnect`. El panel no conversa con el bot: lo que envíe se ignora.
+
+La Lambda Notificar (`backend/functions/notificar_stream`) lee el Stream de `Incidencias` y envía a cada panel conectado:
+
+| `tipo` | Campos | Notas |
+|---|---|---|
+| `incidencia` | `motivo`, `incidencia` | `motivo`: `nueva` (se creó), `reporte` (se le unió otro reporte) o `cambio` (el personal cambió estado o prioridad). `incidencia` sigue `contracts/incidencia.schema.json` |
+
+Un aviso se puede perder mientras el panel reconecta (API Gateway cierra el WebSocket tras 10 min sin tráfico o 2 h en total). Por eso el panel recarga la lista cada vez que se reconecta.
+
+```json
+{"tipo": "incidencia", "motivo": "nueva", "incidencia": {"id": "inc-9", "tipo": "inundacion", "prioridad": "alta", "estado": "pendiente_validacion", "...": "..."}}
+```
+
 ## Ejemplos
 
 ```json

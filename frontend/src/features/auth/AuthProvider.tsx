@@ -27,20 +27,19 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /** Tras un login correcto valida el rol: si no es personal, cierra la sesion y avisa. */
+  /** Tras un login correcto valida el grupo: si no es de la municipalidad, cierra la sesion y avisa. */
   const terminarLogin = useCallback(async () => {
     const actual = await refrescar();
-    if (!actual?.rol) {
+    if (!actual?.esPersonal) {
       await salir();
       setSesion(null);
       throw new Error('Tu cuenta no tiene acceso al panel de la municipalidad.');
     }
-    return actual.rol;
   }, [refrescar]);
 
   const resolver = useCallback(
     async (paso: PasoLogin): Promise<ResultadoLogin> =>
-      paso.paso === 'listo' ? { paso: 'listo', rol: await terminarLogin() } : paso,
+      paso.paso === 'listo' ? (await terminarLogin(), paso) : paso,
     [terminarLogin],
   );
 

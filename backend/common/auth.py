@@ -7,10 +7,11 @@ Se aceptan los dos formatos de evento: HTTP API (`authorizer.jwt.claims`) y REST
 from dataclasses import dataclass
 from typing import Any
 
-# Personal de la municipalidad: dos roles, cada uno es un grupo de Cognito.
-GRUPO_OPERADOR = "operador"  # gestiona incidencias (lista, mapa, estado y prioridad)
-GRUPO_GERENTE = "gerente"  # ademas ve el dashboard de toda la municipalidad
-GRUPOS_PERSONAL = frozenset({GRUPO_OPERADOR, GRUPO_GERENTE})
+# Personal de la municipalidad: un solo rol, el grupo de Cognito `municipalidad`. Da acceso al
+# panel completo (lista, mapa, estado, prioridad y dashboard). Las cuentas se crean fuera de la
+# app (consola o CLI de Cognito).
+GRUPO_MUNICIPALIDAD = "municipalidad"
+GRUPOS_PERSONAL = frozenset({GRUPO_MUNICIPALIDAD})
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ class Usuario:
 
     @property
     def es_personal(self) -> bool:
-        """Pertenece a la municipalidad (operador o gerente)."""
+        """Es trabajador de la municipalidad (grupo `municipalidad`)."""
         return bool(self.grupos & GRUPOS_PERSONAL)
 
 
@@ -32,6 +33,11 @@ def _grupos(valor: Any) -> frozenset[str]:
         return frozenset(str(g) for g in valor)
     texto = str(valor).strip().strip("[]")
     return frozenset(g for g in texto.replace(",", " ").split() if g)
+
+
+def leer_grupos(valor: Any) -> frozenset[str]:
+    """Grupos de Cognito en cualquiera de sus formatos (lista, "a,b" o "[a b]")."""
+    return _grupos(valor)
 
 
 def usuario_desde_evento(evento: dict[str, Any] | None) -> Usuario | None:
