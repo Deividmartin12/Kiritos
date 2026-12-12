@@ -1,10 +1,11 @@
 /**
  * Mapa.tsx — Pantalla 1 pública (ruta /)
- * RF05: genera reporte a partir de la conversación → navega a /reportar
+ * RF05: genera reporte a partir de la conversación → abre PanelChat
  */
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
+import PanelChat from '../features/chat/PanelChat';
+import type { UbicacionChat } from '../types';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
 import { distanciaM, textoDistancia, type Punto } from '../features/mapa/geo';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
@@ -240,13 +241,14 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
 // ─── Página ───────────────────────────────────────────────────────────────────
 
 export default function Mapa() {
-  const navigate = useNavigate();
   const { incidencias: todas, cargando, error, filtros, setFiltros, recargar } = useIncidencias();
   const [sel,    setSel]    = useState<Incidencia|null>(null);
   const [ubicacion, setUbicacion] = useState<Punto | null>(null);
   const [radioKm,   setRadioKm]   = useState(2);
   const [buscando,  setBuscando]  = useState(false);
   const [errorUbic, setErrorUbic] = useState<string | null>(null);
+  const [panelAbierto, setPanelAbierto] = useState(false);
+  const [pinTemporal, setPinTemporal] = useState<{ lat: number; lng: number; etiqueta?: string } | null>(null);
 
   function localizar() {
     if (!navigator.geolocation) { setErrorUbic('Tu navegador no permite obtener la ubicación.'); return; }
@@ -276,7 +278,7 @@ export default function Mapa() {
 
   return (
     <div className="km-pagina">
-      <Header onReportar={() => navigate('/reportar')} />
+      <Header onReportar={() => setPanelAbierto(true)} />
       <div className="km-cuerpo">
         <Panel
           incidencias={incidencias} cargando={cargando} error={error}
@@ -285,9 +287,27 @@ export default function Mapa() {
           cerca={cerca} distancias={distancias}
         />
         <div className="km-mapa-area">
-          <MapaIncidencias incidencias={incidencias} cargando={cargando} seleccionada={sel} onSeleccionar={setSel} ubicacionUsuario={ubicacion} />
+          <MapaIncidencias
+            incidencias={incidencias}
+            cargando={cargando}
+            seleccionada={sel}
+            onSeleccionar={setSel}
+            ubicacionUsuario={
+              pinTemporal
+                ? { lat: pinTemporal.lat, lon: pinTemporal.lng }
+                : ubicacion
+            }
+          />
         </div>
       </div>
+      <PanelChat
+        abierto={panelAbierto}
+        onAbrir={() => setPanelAbierto(true)}
+        onCerrar={() => setPanelAbierto(false)}
+        onUbicacionCompartida={(u: UbicacionChat) => {
+          setPinTemporal({ lat: u.lat, lng: u.lng, etiqueta: u.etiqueta });
+        }}
+      />
     </div>
   );
 }

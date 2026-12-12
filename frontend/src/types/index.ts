@@ -74,9 +74,11 @@ export interface MensajeChat {
 }
 
 export interface UbicacionChat {
-  lat:      number;
-  lng:      number;
+  lat:       number;
+  lng:       number;
   etiqueta?: string;
+  precision?: number;   // GPS accuracy in metres
+  fuente?: 'gps' | 'busqueda' | 'mapa';
 }
 
 // ─── Operador (cuenta del personal, vive en Cognito) ─────────────────────────
