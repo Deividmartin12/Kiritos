@@ -58,6 +58,35 @@ function Contenedor({ variante, children }: { variante: 'modal' | 'lateral'; chi
   );
 }
 
+function FotosReportes({ reportes, cargando, onVencida }: { reportes: Reporte[]; cargando: boolean; onVencida: () => void }) {
+  const conFoto = reportes.filter(r => r.foto_url);
+  // Una URL vencida o rota no debe pedir el detalle en bucle: se reintenta una sola vez.
+  const [reintentada, setReintentada] = useState(false);
+  const [fallidas, setFallidas] = useState<Set<string>>(new Set());
+  function alFallar(id: string) {
+    if (!reintentada) { setReintentada(true); onVencida(); return; }
+    setFallidas(prev => new Set(prev).add(id));
+  }
+  return (
+    <div className="ge-bloque">
+      <p className="ge-bloque-label">{conFoto.length > 1 ? `Fotografías adjuntas (${conFoto.length})` : 'Fotografía adjunta'}</p>
+      {cargando && conFoto.length === 0 && <div className="ge-foto-placeholder">Cargando foto…</div>}
+      {!cargando && conFoto.length === 0 && (
+        <div className="ge-foto-placeholder"><Camera size={16} className="ge-ico-inline" /> {hayApi ? 'No se pudo obtener la foto.' : 'Modo demostración: sin foto real.'}</div>
+      )}
+      <div className="ge-fotos">
+        {conFoto.map(r => fallidas.has(r.id) ? (
+          <div key={r.id} className="ge-foto-placeholder">No se pudo cargar la foto. Cierra y vuelve a abrir el detalle.</div>
+        ) : (
+          <a key={r.id} href={r.foto_url!} target="_blank" rel="noopener noreferrer" className="ge-foto-enlace" title="Abrir la foto en tamaño completo">
+            <img src={r.foto_url!} alt={r.descripcion ? `Foto del reporte: ${r.descripcion}` : 'Foto del reporte'} className="ge-foto-img" loading="lazy" onError={() => alFallar(r.id)} />
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PanelDetalle({
   inc, variante, onCerrar, onGuardar,
 }: { inc: Incidencia; variante: 'modal' | 'lateral'; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => Promise<void> }) {
@@ -67,14 +96,20 @@ function PanelDetalle({
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
   const [reportes,  setReportes]  = useState<Reporte[]>([]);
+  const [cargandoReportes, setCargandoReportes] = useState(hayApi);
+  // Sube para volver a pedir el detalle (las URL de las fotos vencen a los 15 minutos).
+  const [recarga, setRecarga] = useState(0);
 
   // Reportes individuales de la incidencia (descripción y resumen de la IA).
   useEffect(() => {
     if (!hayApi) return;
     let activo = true;
-    api.detalleAdmin(inc.id).then(d => { if (activo) setReportes(d.reportes); }).catch(() => {});
+    api.detalleAdmin(inc.id)
+      .then(d => { if (activo) setReportes(d.reportes); })
+      .catch(() => {})
+      .finally(() => { if (activo) setCargandoReportes(false); });
     return () => { activo = false; };
-  }, [inc.id]);
+  }, [inc.id, recarga]);
 
   async function handleGuardar() {
     setGuardando(true);
@@ -179,14 +214,13 @@ function PanelDetalle({
           <MiniMapa lat={inc.lat} lon={inc.lon} color={colorP} />
         </div>
 
-        {/* Foto placeholder */}
+        {/* Fotos de los reportes (URL firmada por la API, solo personal) */}
         {inc.con_foto && (
-          <div className="ge-bloque">
-            <p className="ge-bloque-label">Fotografía adjunta</p>
-            <div className="ge-foto-placeholder">
-              <Camera size={16} className="ge-ico-inline" /> Foto disponible — se cargará desde S3 cuando el backend esté conectado
-            </div>
-          </div>
+          <FotosReportes
+            reportes={reportes}
+            cargando={cargandoReportes}
+            onVencida={() => setRecarga(n => n + 1)}
+          />
         )}
 
         {/* RF10: Modificar prioridad */}

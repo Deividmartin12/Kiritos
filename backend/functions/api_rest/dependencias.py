@@ -17,6 +17,14 @@ def _dynamodb():
 
 
 @lru_cache
+def firmador_fotos():
+    """URLs de lectura de las fotos (solo las usa `/admin`)."""
+    from functions.api_rest.fotos import FirmadorFotos
+
+    return FirmadorFotos(config.bucket_fotos())
+
+
+@lru_cache
 def cliente_lugares():
     from common.lugares import crear_cliente
 

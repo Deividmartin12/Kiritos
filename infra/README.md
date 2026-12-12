@@ -29,6 +29,7 @@ source .venv/bin/activate
 
 1. **Modelo de Bedrock.** `cdk.json` usa `amazon.nova-lite-v1:0`, bajo demanda en us-east-2: no sale de la Región, como exige el proyecto (`docs/decisiones.md` #15). Acepta imágenes y no requiere formulario de uso. Para cambiarlo: `-c modelo_id=<id>`. Un perfil `us.*` o `global.*` puede procesar en otras Regiones y el plan del proyecto no admite funciones entre Regiones.
 2. **`AuthStack` ya desplegado.** Si ya lo desplegaste antes, este despliegue borra los grupos `operador` y `gerente`. Antes, guarda quién estaba en cada uno (ver "Migrar desde los grupos" en el README principal).
+3. **Rol de API Gateway para CloudWatch.** `ChatStack` configura en la cuenta el rol con el que API Gateway escribe los logs de acceso del WebSocket (`AWS::ApiGateway::Account`). Sin él la etapa WebSocket no se crea. Es un ajuste único por cuenta y Región: borrar el stack no lo quita.
 
 ## Desplegar
 

@@ -35,8 +35,10 @@ done
 echo "Compilando el frontend..."
 (cd "$FRONTEND" && npm ci --silent && npm run build --silent)
 
-ZIP="$(mktemp --suffix=.zip)"
-trap 'rm -f "$ZIP"' EXIT
+# Carpeta temporal: `zip` no acepta un archivo vacio ya creado (lo que deja `mktemp`).
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+ZIP="$TMP/web.zip"
 (cd "$FRONTEND/dist" && zip -qr "$ZIP" .)
 
 echo "Subiendo a Amplify ($APP_ID, rama $RAMA)..."

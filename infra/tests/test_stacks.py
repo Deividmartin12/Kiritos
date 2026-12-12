@@ -201,6 +201,18 @@ def test_la_busqueda_de_lugares_tiene_un_limite_propio_mas_bajo(plantillas):
     assert ruta in como_lista(etapa.get("DependsOn", []))
 
 
+def test_la_api_solo_lee_las_fotos_para_firmar_su_url(plantillas):
+    entorno = funcion_por_handler(plantillas, "functions.api_rest.main.handler")["Properties"]["Environment"]["Variables"]
+    assert "BUCKET_FOTOS" in entorno
+    s3 = [
+        s for s in sentencias(plantillas, "ApiStack")
+        if any(a.startswith("s3:") for a in como_lista(s["Action"]))
+    ]
+    assert len(s3) == 1
+    assert como_lista(s3[0]["Action"]) == ["s3:GetObject"]  # Ni escribir ni listar
+    assert json.dumps(s3[0]["Resource"]).endswith('/fotos/*"]]}')
+
+
 def test_la_api_solo_consulta_lugares_en_location_service(plantillas):
     geo = [
         s for s in sentencias(plantillas, "ApiStack")
@@ -243,6 +255,15 @@ def test_solo_connect_tiene_autorizador_y_no_se_usa_cache(plantillas):
     # `canal` siempre viaja y no es una credencial: guardar en cache por ella mezclaria personas.
     assert aut["IdentitySource"] == ["route.request.querystring.canal"]
     assert "AuthorizerResultTtlInSeconds" not in aut
+
+
+def test_la_etapa_websocket_espera_el_rol_de_logs_de_la_cuenta(plantillas):
+    """Sin el rol de CloudWatch en la cuenta, API Gateway rechaza los logs de una etapa WebSocket."""
+    cuenta = unico(plantillas, "ChatStack", "AWS::ApiGateway::Account")
+    assert cuenta["Properties"]["CloudWatchRoleArn"]
+    [clave_cuenta] = recursos(plantillas, "ChatStack", "AWS::ApiGateway::Account")
+    etapa = unico(plantillas, "ChatStack", "AWS::ApiGatewayV2::Stage")
+    assert clave_cuenta in como_lista(etapa.get("DependsOn", []))
 
 
 def test_el_websocket_limita_mensajes_y_no_registra_la_url(plantillas):

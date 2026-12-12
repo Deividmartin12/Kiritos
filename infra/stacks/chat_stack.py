@@ -13,6 +13,7 @@ Bedrock, que lo exige el perfil de inferencia entre Regiones (ver `_permisos_bed
 import json
 
 from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
+from aws_cdk import aws_apigateway as apigw
 from aws_cdk import aws_apigatewayv2 as apigwv2
 from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
@@ -172,6 +173,21 @@ class ChatStack(Stack):
         logs_acceso = logs.LogGroup(
             self, "LogsAcceso", retention=logs.RetentionDays.ONE_MONTH, removal_policy=RemovalPolicy.DESTROY
         )
+        # Una etapa WebSocket solo escribe logs de acceso si la cuenta tiene configurado el rol de
+        # API Gateway para CloudWatch (el HTTP API no lo necesita). Es un ajuste unico por cuenta y
+        # Region: borrar este stack no lo quita.
+        rol_logs = iam.Role(
+            self,
+            "RolLogsApiGateway",
+            assumed_by=iam.ServicePrincipal("apigateway.amazonaws.com"),
+            managed_policies=[
+                iam.ManagedPolicy.from_aws_managed_policy_name(
+                    "service-role/AmazonAPIGatewayPushToCloudWatchLogs"
+                )
+            ],
+            description="API Gateway escribe los logs de acceso del WebSocket",
+        )
+        cuenta_apigw = apigw.CfnAccount(self, "CuentaApiGateway", cloud_watch_role_arn=rol_logs.role_arn)
         self.etapa = apigwv2.WebSocketStage(
             self,
             "Etapa",
@@ -183,6 +199,7 @@ class ChatStack(Stack):
         self.etapa.node.default_child.access_log_settings = apigwv2.CfnStage.AccessLogSettingsProperty(
             destination_arn=logs_acceso.log_group_arn, format=_FORMATO_LOG
         )
+        self.etapa.node.add_dependency(cuenta_apigw)
 
         # Responder a la conexion (`post_to_connection`).
         self.api.grant_manage_connections(self.funcion)

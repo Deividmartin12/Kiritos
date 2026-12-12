@@ -15,7 +15,7 @@ from constructs import Construct
 RAMA = "main"
 
 # Rutas del SPA (/reportar, /municipalidad/...) vuelven a index.html; los archivos no.
-_REGLA_SPA = r"</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>"
+_REGLA_SPA = r"</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|mjs|wasm|xml|webmanifest)$)([^.]+$)/>"
 
 _CABECERAS = """customHeaders:
   - pattern: '**'

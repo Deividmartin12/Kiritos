@@ -51,6 +51,8 @@ export interface Reporte {
   tipo_identidad: TipoIdentidad;
   descripcion?: string;
   foto_key?:    string;
+  /** Solo en /admin: URL firmada para ver la foto. Vence en 15 minutos. */
+  foto_url?:    string | null;
   lat:          number;
   lon:          number;
   geohash:      string;

@@ -78,12 +78,18 @@ class ApiStack(Stack):
             entorno={
                 "TABLA_INCIDENCIAS": incidencias.table_name,
                 "TABLA_REPORTES": reportes.table_name,
+                "BUCKET_FOTOS": data.bucket_fotos.bucket_name,
             },
             descripcion="API REST de incidencias (FastAPI + Mangum)",
         )
         # Solo las operaciones que usan los repositorios (incluye los indices de cada tabla).
         incidencias.grant(self.funcion, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query")
         reportes.grant(self.funcion, "dynamodb:GetItem", "dynamodb:Query")
+        # Panel: URL prefirmada para ver la foto de un reporte (`functions/api_rest/fotos.py`). La URL
+        # solo sirve si quien la firma puede leer el objeto. Solo lectura y solo `fotos/*`.
+        self.funcion.add_to_role_policy(iam.PolicyStatement(
+            actions=["s3:GetObject"], resources=[data.bucket_fotos.arn_for_objects("fotos/*")]
+        ))
         # Pantalla de ubicacion: buscar una calle y numero, y la direccion del GPS
         # (`backend/common/lugares.py`). Places v2 solo admite este recurso.
         self.funcion.add_to_role_policy(iam.PolicyStatement(
