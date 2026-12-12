@@ -14,7 +14,7 @@ dev = [
     "pytest",
     "ruff",
     "boto3",
-    "moto",
+    "moto[cognitoidp]",
     "httpx",
     "uvicorn",
     "botocore[crt]>=1.44.23",

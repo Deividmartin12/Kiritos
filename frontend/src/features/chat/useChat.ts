@@ -13,10 +13,23 @@ interface EstadoConversacion {
   tipoDetectado?: TipoIncidencia;
   lugarMencionado: boolean;
   detalleObtenido: boolean;
+  preguntoLugar: boolean;
 }
 
 const PALABRAS_INUNDACION = ['inundaci', 'agua', 'lluvia', 'aneg', 'crecid', 'desbord', 'río', 'rio'];
 const PALABRAS_ATORO = ['atoro', 'alcantarill', 'tapon', 'tapón', 'bloqueo', 'basura', 'residuo'];
+
+const PALABRAS_LUGAR = [
+  'calle', 'avenida', 'av.', 'jr', 'jiron', 'jirón', 'pasaje',
+  'sector', 'urbanizacion', 'urbanización', 'urb.', 'asentamiento',
+  'barrio', 'cerca', 'esquina', 'cuadra', 'principal', 'frente',
+  'universidad', 'colegio', 'hospital', 'mercado', 'plaza', 'parque',
+  'puente', 'iglesia', 'estadio', 'comisaria', 'comisaría', 'banco',
+  'grifo', 'distrito', 'lima', 'callao', 'miraflores', 'chiclayo',
+  'arequipa', 'trujillo', 'cusco',
+  // palabras originales que ya estaban
+  'colonia',
+];
 
 function detectarTipo(texto: string): TipoIncidencia | undefined {
   const t = texto.toLowerCase();
@@ -51,24 +64,18 @@ function generarClasificacion(tipo: TipoIncidencia): Clasificacion {
   };
 }
 
-function respuestaSimulada(
+function simRespuesta(
   texto: string,
   estado: EstadoConversacion,
+  ubicacionCompartida = false,
 ): { texto: string; clasificacion?: Clasificacion; nuevoEstado: EstadoConversacion } {
   const tipo = detectarTipo(texto) ?? estado.tipoDetectado;
   const t = texto.toLowerCase();
 
   const mencionaLugar =
-    t.includes('calle') ||
-    t.includes('avenida') ||
-    t.includes('sector') ||
-    t.includes('colonia') ||
-    t.includes('barrio') ||
-    t.includes('cerca') ||
-    t.includes('esquina') ||
-    t.includes('cuadra') ||
-    t.includes('principal') ||
-    t.includes('frente');
+    ubicacionCompartida ||
+    PALABRAS_LUGAR.some((p) => t.includes(p)) ||
+    (estado.preguntoLugar && texto.trim().length >= 3);
 
   const mencionaDetalle =
     t.includes('ingresando') ||
@@ -88,6 +95,7 @@ function respuestaSimulada(
     tipoDetectado: tipo,
     lugarMencionado: estado.lugarMencionado || mencionaLugar,
     detalleObtenido: estado.detalleObtenido || mencionaDetalle,
+    preguntoLugar: estado.preguntoLugar,
   };
 
   // Paso 0 — primer mensaje: identificar tipo y pedir ubicación
@@ -101,7 +109,7 @@ function respuestaSimulada(
     if (!mencionaLugar) {
       return {
         texto: `Entiendo. Quiero ayudarte. ¿Puedes indicarme en qué calle o sector está ocurriendo la ${ETIQUETAS_TIPO[tipo].toLowerCase()}?`,
-        nuevoEstado,
+        nuevoEstado: { ...nuevoEstado, preguntoLugar: true },
       };
     }
   }
@@ -110,7 +118,7 @@ function respuestaSimulada(
   if (!nuevoEstado.lugarMencionado) {
     return {
       texto: '¿En qué calle, avenida o sector está ocurriendo? Eso nos ayuda a enviar ayuda más rápido.',
-      nuevoEstado,
+      nuevoEstado: { ...nuevoEstado, preguntoLugar: true },
     };
   }
 
@@ -153,13 +161,18 @@ const BIENVENIDA: MensajeChat = {
   timestamp: new Date(),
 };
 
-export function useChat() {
+export interface UseChatOpciones {
+  onUbicacionCompartida?: (u: UbicacionChat) => void;
+}
+
+export function useChat(opciones?: UseChatOpciones) {
   const [mensajes, setMensajes] = useState<MensajeChat[]>([BIENVENIDA]);
   const [esperando, setEsperando] = useState(false);
   const estadoRef = useRef<EstadoConversacion>({
     paso: 0,
     lugarMencionado: false,
     detalleObtenido: false,
+    preguntoLugar: false,
   });
 
   const agregarMensaje = useCallback((msg: MensajeChat) => {
@@ -169,6 +182,11 @@ export function useChat() {
   const enviarMensaje = useCallback(
     async (params: { texto?: string; fotoUrl?: string; fotoNombre?: string; ubicacion?: UbicacionChat }) => {
       if (!params.texto?.trim() && !params.fotoUrl && !params.ubicacion) return;
+
+      // Mark lugarMencionado true when a location is shared
+      if (params.ubicacion) {
+        estadoRef.current = { ...estadoRef.current, lugarMencionado: true };
+      }
 
       const msgCiudadano: MensajeChat = {
         id: crypto.randomUUID(),
@@ -182,6 +200,11 @@ export function useChat() {
       agregarMensaje(msgCiudadano);
       setEsperando(true);
 
+      // Notify external listener when real GPS coords are shared
+      if (params.ubicacion && (params.ubicacion.lat !== 0 || params.ubicacion.lng !== 0)) {
+        opciones?.onUbicacionCompartida?.(params.ubicacion);
+      }
+
       // Simular latencia de red
       await new Promise((r) => setTimeout(r, 900 + Math.random() * 600));
 
@@ -189,9 +212,11 @@ export function useChat() {
         params.texto ??
         (params.ubicacion ? `Ubicación compartida: ${params.ubicacion.etiqueta ?? `${params.ubicacion.lat}, ${params.ubicacion.lng}`}` : '');
 
-      const { texto, clasificacion, nuevoEstado } = respuestaSimulada(
+      const ubicacionCompartida = !!params.ubicacion;
+      const { texto, clasificacion, nuevoEstado } = simRespuesta(
         textoParaAnalisis,
         estadoRef.current,
+        ubicacionCompartida,
       );
       estadoRef.current = nuevoEstado;
 
@@ -205,7 +230,7 @@ export function useChat() {
       agregarMensaje(msgKiritos);
       setEsperando(false);
     },
-    [agregarMensaje],
+    [agregarMensaje, opciones],
   );
 
   return { mensajes, esperando, enviarMensaje };

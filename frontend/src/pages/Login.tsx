@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { hayCognito } from '../config';
 import CodigoQR from '../features/auth/CodigoQR';
 import { INICIO_POR_ROL, useAuth, type ResultadoLogin } from '../features/auth/contextoAuth';
@@ -17,6 +17,9 @@ type Pendiente = Exclude<ResultadoLogin, { paso: 'listo' }>;
 export default function Login() {
   const { sesion, iniciarSesion, responderPaso } = useAuth();
   const navigate = useNavigate();
+  // Rol elegido en el menú de la portada (?rol=operador|gerente). Sin él, entra con el rol de su cuenta.
+  const [params] = useSearchParams();
+  const rolPedido = params.get('rol') === 'gerente' ? 'gerente' : params.get('rol') === 'operador' ? 'operador' : null;
   const [correo, setCorreo] = useState('');
   const [clave, setClave] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -41,7 +44,9 @@ export default function Login() {
         ? await iniciarSesion(correo.trim(), clave)
         : await responderPaso(pendiente.paso === 'nueva_clave' ? clave : codigo.trim());
       if (r.paso === 'listo') {
-        navigate(INICIO_POR_ROL[r.rol], { replace: true });
+        // Elegir "Operador" lleva a la gestión (también al gerente). La cuenta manda: un operador que
+        // elige "Gerente" entra a su propia pantalla; la ruta del gerente igual está protegida.
+        navigate(INICIO_POR_ROL[rolPedido === 'operador' ? 'operador' : r.rol], { replace: true });
       } else {
         setPendiente(r);
         setCodigo('');
@@ -63,7 +68,7 @@ export default function Login() {
 
   const paso = pendiente?.paso ?? 'credenciales';
   const titulo = {
-    credenciales: 'Acceso municipalidad',
+    credenciales: rolPedido === 'gerente' ? 'Acceso gerente' : rolPedido === 'operador' ? 'Acceso operador' : 'Acceso municipalidad',
     nueva_clave: 'Elige tu clave',
     configurar_totp: 'Activa la verificación',
     codigo: 'Verificación en dos pasos',
@@ -100,7 +105,9 @@ export default function Login() {
 
         {paso === 'credenciales' && (
           <>
-            <p className="lg-texto">Solo para personal de la municipalidad (operador o gerente).</p>
+            <p className="lg-texto">
+              {rolPedido ? 'Ingresa con tu cuenta de la municipalidad.' : 'Solo para personal de la municipalidad (operador o gerente).'}
+            </p>
             <label className="lg-campo">
               <span className="lg-etiqueta">Correo</span>
               <input className="lg-input" type="email" autoComplete="username" required autoFocus
@@ -176,7 +183,17 @@ export default function Login() {
           {pendiente ? (
             <a href="#volver" onClick={(e) => { e.preventDefault(); volver(); }}>← Empezar de nuevo</a>
           ) : (
-            <Link to="/">← Volver al mapa</Link>
+            <>
+              <Link to="/">← Volver al mapa</Link>
+              {rolPedido && (
+                <>
+                  {' · '}
+                  <Link to={`/municipalidad/login?rol=${rolPedido === 'gerente' ? 'operador' : 'gerente'}`} replace>
+                    {rolPedido === 'gerente' ? 'Soy operador' : 'Soy gerente'}
+                  </Link>
+                </>
+              )}
+            </>
           )}
         </p>
       </form>

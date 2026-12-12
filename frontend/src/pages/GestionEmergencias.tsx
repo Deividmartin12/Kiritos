@@ -4,14 +4,16 @@
  * RF10: modificar prioridad · RF11: actualizar estado
  * Vista de lista y vista de mapa sobre las mismas incidencias (GET /admin/incidencias).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowUpDown, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Play, RefreshCw, Users, X } from 'lucide-react';
 import { useAuth } from '../features/auth/contextoAuth';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
+import IconoTipo from '../components/IconoTipo';
 import MiniMapa from '../features/mapa/MiniMapa';
 import { hayApi, hayCognito } from '../config';
 import { api } from '../services/api';
-import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
+import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
 import type { EstadoIncidencia, Incidencia, PrioridadNivel, Reporte, TipoIncidencia } from '../types';
 import './gestion.css';
 
@@ -82,13 +84,13 @@ function ModalDetalle({
         {/* Cabecera */}
         <div className="ge-modal-head" style={{ borderTop: `3px solid ${colorP}` }}>
           <div className="ge-modal-title">
-            <span className="ge-modal-icono">{ICONO_TIPO[inc.tipo]}</span>
+            <span className="ge-modal-icono" style={{ color: colorP }}><IconoTipo tipo={inc.tipo} size={28} /></span>
             <div>
               <h2 className="ge-modal-h2" style={{ color: colorP }}>{ETIQUETA_TIPO[inc.tipo]}</h2>
               <span className="ge-modal-id">ID: {inc.id}</span>
             </div>
           </div>
-          <button className="ge-cerrar" onClick={onCerrar}>✕</button>
+          <button className="ge-cerrar" onClick={onCerrar} aria-label="Cerrar"><X size={18} /></button>
         </div>
 
         <div className="ge-modal-body">
@@ -107,7 +109,7 @@ function ModalDetalle({
               {reportes.map(r => (
                 <p key={r.id} className="ge-bloque-texto">
                   {r.descripcion || r.clasificacion.resumen || 'Sin descripción'}
-                  {r.foto_key ? ' 📷' : ''}
+                  {r.foto_key && <Camera size={13} className="ge-ico-inline" aria-label="Con foto" />}
                 </p>
               ))}
             </div>
@@ -130,7 +132,7 @@ function ModalDetalle({
                 {ETIQUETA_PRIORIDAD[inc.prioridad]}
               </span>
             </div>
-            <p className="ge-ia-nota">ℹ️ Clasificación generada automáticamente. Puede ser modificada.</p>
+            <p className="ge-ia-nota"><Info size={12} className="ge-ico-inline" /> Clasificación generada automáticamente. Puede ser modificada.</p>
           </div>
 
           {/* Estadísticas */}
@@ -144,7 +146,7 @@ function ModalDetalle({
               <span className="ge-stat-l">Reportes</span>
             </div>
             <div className="ge-stat-item">
-              <span className="ge-stat-n">{inc.con_foto ? '✓' : '—'}</span>
+              <span className="ge-stat-n">{inc.con_foto ? <Check size={18} /> : '—'}</span>
               <span className="ge-stat-l">Con foto</span>
             </div>
             <div className="ge-stat-item">
@@ -157,9 +159,7 @@ function ModalDetalle({
           <div className="ge-bloque">
             <p className="ge-bloque-label">Ubicación</p>
             <div className="ge-ubicacion">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
-              </svg>
+              <MapPin size={13} />
               <span>Lat {inc.lat.toFixed(5)}, Lon {inc.lon.toFixed(5)}</span>
 
             </div>
@@ -171,7 +171,7 @@ function ModalDetalle({
             <div className="ge-bloque">
               <p className="ge-bloque-label">Fotografía adjunta</p>
               <div className="ge-foto-placeholder">
-                📷 Foto disponible — se cargará desde S3 cuando el backend esté conectado
+                <Camera size={16} className="ge-ico-inline" /> Foto disponible — se cargará desde S3 cuando el backend esté conectado
               </div>
             </div>
           )}
@@ -208,7 +208,7 @@ function ModalDetalle({
           {errorGuardar && <span role="alert" style={{ color: '#dc2626', marginRight: 'auto' }}>{errorGuardar}</span>}
           <button className="ge-btn-guardar" onClick={handleGuardar} disabled={guardando}
             style={{ background: guardado ? '#16a34a' : undefined }}>
-            {guardado ? '✓ Guardado' : guardando ? 'Guardando…' : 'Guardar cambios'}
+            {guardado ? <><Check size={14} className="ge-ico-inline" /> Guardado</> : guardando ? 'Guardando…' : 'Guardar cambios'}
           </button>
         </div>
       </div>
@@ -216,34 +216,213 @@ function ModalDetalle({
   );
 }
 
+// ─── Orden y filtros rápidos ──────────────────────────────────────────────────
+
+type ColumnaOrden = 'prioridad' | 'actualizacion' | 'personas';
+type DirOrden = 'asc' | 'desc';
+type CambioRapido = { prioridad?: PrioridadNivel; estado?: EstadoIncidencia };
+
+const PESO_PRIORIDAD: Record<PrioridadNivel, number> = { alta: 3, media: 2, baja: 1 };
+const esActiva = (i: Incidencia) => i.estado !== 'resuelta' && i.estado !== 'descartada';
+const esCritica = (i: Incidencia) => i.prioridad === 'alta' && esActiva(i);
+const sinAtender = (i: Incidencia) => i.estado === 'pendiente_validacion' || i.estado === 'validada';
+
+function comparar(a: Incidencia, b: Incidencia, col: ColumnaOrden, dir: DirOrden): number {
+  const f = dir === 'asc' ? 1 : -1;
+  const porFecha = b.ultimo_reporte.localeCompare(a.ultimo_reporte); // más reciente primero
+  if (col === 'actualizacion') return f * -porFecha || 0;
+  if (col === 'personas') return f * (a.num_personas - b.num_personas) || porFecha;
+  return f * (PESO_PRIORIDAD[a.prioridad] - PESO_PRIORIDAD[b.prioridad]) || porFecha;
+}
+
+// ─── Panel lateral de resumen ─────────────────────────────────────────────────
+
+interface PropsResumen {
+  datos: Incidencia[];
+  filPrio: PrioridadNivel | 'todas';
+  filEst: string;
+  filTipo: string;
+  soloCriticas: boolean;
+  onPrio: (p: PrioridadNivel) => void;
+  onEstado: (e: EstadoIncidencia) => void;
+  onTipo: (t: TipoIncidencia) => void;
+  onCriticas: () => void;
+}
+
+function KpiFila({ activo, onClick, color, etiqueta, valor, total, icono }: {
+  activo: boolean; onClick: () => void; color: string; etiqueta: string; valor: number; total: number; icono?: React.ReactNode;
+}) {
+  const pct = total > 0 ? Math.round((valor / total) * 100) : 0;
+  return (
+    <button type="button" className={`ge-kpi ${activo ? 'ge-kpi-on' : ''}`} onClick={onClick} aria-pressed={activo}
+      style={{ ['--kpi' as string]: color }}>
+      <span className="ge-kpi-top">
+        <span className="ge-kpi-label">{icono ?? <span className="ge-kpi-punto" />}{etiqueta}</span>
+        <span className="ge-kpi-valor">{valor}</span>
+      </span>
+      <span className="ge-kpi-barra"><span style={{ width: `${pct}%` }} /></span>
+    </button>
+  );
+}
+
+function PanelResumen({ datos, filPrio, filEst, filTipo, soloCriticas, onPrio, onEstado, onTipo, onCriticas }: PropsResumen) {
+  const total = datos.length;
+  const activas = datos.filter(esActiva).length;
+  const criticas = datos.filter(esCritica).length;
+  const cuenta = (fn: (i: Incidencia) => boolean) => datos.filter(fn).length;
+  return (
+    <aside className="ge-lateral" aria-label="Resumen de incidencias">
+      <div className="ge-resumen-total">
+        <div><span className="ge-resumen-n">{activas}</span><span className="ge-resumen-l">activas de {total}</span></div>
+        <button type="button" className={`ge-critica ${soloCriticas ? 'ge-critica-on' : ''}`} onClick={onCriticas} aria-pressed={soloCriticas}>
+          <Flame size={14} /> {criticas} críticas
+        </button>
+      </div>
+
+      <section className="ge-lat-sec">
+        <h3 className="ge-lat-h">Prioridad</h3>
+        {PRIORIDADES_POSIBLES.map(({ valor, label }) => (
+          <KpiFila key={valor} activo={filPrio === valor} onClick={() => onPrio(valor)} color={COLOR_PRIORIDAD[valor]}
+            etiqueta={label} valor={cuenta(i => i.prioridad === valor)} total={total} />
+        ))}
+      </section>
+
+      <section className="ge-lat-sec">
+        <h3 className="ge-lat-h">Estado</h3>
+        {ESTADOS_POSIBLES.map(({ valor, label }) => (
+          <KpiFila key={valor} activo={filEst === valor} onClick={() => onEstado(valor)} color={COLOR_ESTADO[valor]}
+            etiqueta={label} valor={cuenta(i => i.estado === valor)} total={total} />
+        ))}
+      </section>
+
+      <section className="ge-lat-sec">
+        <h3 className="ge-lat-h">Tipo</h3>
+        {(['inundacion', 'atoro', 'otro'] as TipoIncidencia[]).map(t => (
+          <KpiFila key={t} activo={filTipo === t} onClick={() => onTipo(t)} color="#475569"
+            etiqueta={ETIQUETA_TIPO[t]} valor={cuenta(i => i.tipo === t)} total={total}
+            icono={<IconoTipo tipo={t} size={13} />} />
+        ))}
+      </section>
+    </aside>
+  );
+}
+
 // ─── Fila de tabla ────────────────────────────────────────────────────────────
 
-function FilaIncidencia({ inc, onDetalle }: { inc: Incidencia; onDetalle: () => void }) {
-  const activa = inc.estado !== 'resuelta' && inc.estado !== 'descartada';
+function Chips({ personas, reportes, foto }: { personas?: number; reportes?: number; foto: boolean }) {
   return (
-    <tr className={`ge-fila ${!activa ? 'ge-fila-off' : ''}`}>
+    <span className="ge-chips">
+      {personas !== undefined && <span className="ge-chip" title="Personas distintas"><Users size={12} /> {personas}</span>}
+      {reportes !== undefined && <span className="ge-chip" title="Reportes"><FileText size={12} /> {reportes}</span>}
+      {foto && <span className="ge-chip" title="Con foto"><Camera size={12} /> Foto</span>}
+    </span>
+  );
+}
+
+function FilaIncidencia({ inc, ocupada, onDetalle, onCambio }: {
+  inc: Incidencia; ocupada: boolean; onDetalle: () => void; onCambio: (c: CambioRapido) => void;
+}) {
+  const color = COLOR_PRIORIDAD[inc.prioridad];
+  const alto = (e: React.SyntheticEvent) => e.stopPropagation();
+  return (
+    <tr className={`ge-fila ge-fila-click ${!esActiva(inc) ? 'ge-fila-off' : ''} ${ocupada ? 'ge-fila-ocupada' : ''}`}
+      style={{ ['--prio' as string]: color }} onClick={onDetalle}>
       <td className="ge-td ge-td-tipo">
-        <span className="ge-tipo-icono">{ICONO_TIPO[inc.tipo]}</span>
-        <span style={{ color: COLOR_PRIORIDAD[inc.prioridad], fontWeight: 600 }}>{ETIQUETA_TIPO[inc.tipo]}</span>
+        <span className="ge-tipo-icono" style={{ color }}><IconoTipo tipo={inc.tipo} size={16} /></span>
+        <span style={{ color, fontWeight: 600 }}>{ETIQUETA_TIPO[inc.tipo]}</span>
       </td>
-      <td className="ge-td">
-        <span className="ge-badge"
-          style={{ background:`${COLOR_PRIORIDAD[inc.prioridad]}18`, color:COLOR_PRIORIDAD[inc.prioridad], border:`1px solid ${COLOR_PRIORIDAD[inc.prioridad]}45` }}>
-          {ETIQUETA_PRIORIDAD[inc.prioridad]}
+      <td className="ge-td ge-td-desc">
+        <span className="ge-desc-texto">{inc.descripcion ?? '—'}</span>
+        <Chips personas={inc.num_personas} reportes={inc.num_reportes} foto={inc.con_foto} />
+      </td>
+      <td className="ge-td" onClick={alto}>
+        <select className="ge-pill-select" value={inc.prioridad} disabled={ocupada} aria-label="Cambiar prioridad"
+          style={{ background: `${color}18`, color, borderColor: `${color}55` }}
+          onChange={e => onCambio({ prioridad: e.target.value as PrioridadNivel })}>
+          {PRIORIDADES_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
+        </select>
+      </td>
+      <td className="ge-td" onClick={alto}>
+        <select className="ge-pill-select" value={inc.estado} disabled={ocupada} aria-label="Cambiar estado"
+          style={{ color: COLOR_ESTADO[inc.estado], borderColor: `${COLOR_ESTADO[inc.estado]}55` }}
+          onChange={e => onCambio({ estado: e.target.value as EstadoIncidencia })}>
+          {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
+        </select>
+      </td>
+      <td className="ge-td ge-td-t">{tiempoRelativo(inc.ultimo_reporte)}</td>
+      <td className="ge-td" onClick={alto}>
+        <span className="ge-acciones">
+          {sinAtender(inc) && (
+            <button className="ge-btn-accion ge-btn-atender" disabled={ocupada} onClick={() => onCambio({ estado: 'en_atencion' })}>
+              <Play size={12} /> Atender
+            </button>
+          )}
+          {inc.estado === 'en_atencion' && (
+            <button className="ge-btn-accion ge-btn-resolver" disabled={ocupada} onClick={() => onCambio({ estado: 'resuelta' })}>
+              <CheckCheck size={13} /> Resolver
+            </button>
+          )}
+          <button className="ge-btn-accion" onClick={onDetalle} aria-label="Ver detalle" title="Ver detalle"><Eye size={14} /></button>
         </span>
       </td>
-      <td className="ge-td">
-        <span className="ge-badge" style={{ color: COLOR_ESTADO[inc.estado] }}>{ETIQUETA_ESTADO[inc.estado]}</span>
+    </tr>
+  );
+}
+
+// ─── Fila de reporte individual ───────────────────────────────────────────────
+interface ReporteFila { reporte: Reporte; inc: Incidencia }
+
+function FilaReporte({ reporte, inc, onDetalle }: ReporteFila & { onDetalle: () => void }) {
+  const color = COLOR_PRIORIDAD[inc.prioridad];
+  return (
+    <tr className={`ge-fila ge-fila-click ${!esActiva(inc) ? 'ge-fila-off' : ''}`} style={{ ['--prio' as string]: color }} onClick={onDetalle}>
+      <td className="ge-td ge-td-tipo">
+        <span className="ge-tipo-icono" style={{ color }}><IconoTipo tipo={inc.tipo} size={16} /></span>
+        <span style={{ color, fontWeight: 600 }}>{ETIQUETA_TIPO[inc.tipo]}</span>
       </td>
-      <td className="ge-td ge-td-desc">{inc.descripcion ?? '—'}</td>
-      <td className="ge-td ge-td-num">{inc.num_personas}</td>
-      <td className="ge-td ge-td-num">{inc.num_reportes}</td>
-      <td className="ge-td ge-td-foto">{inc.con_foto ? '📷' : '—'}</td>
-      <td className="ge-td ge-td-t">{tiempoRelativo(inc.ultimo_reporte)}</td>
-      <td className="ge-td">
-        <button className="ge-btn-ver" onClick={onDetalle}>Ver detalle</button>
+      <td className="ge-td ge-td-desc">
+        <span className="ge-desc-texto">{reporte.descripcion || reporte.clasificacion.resumen || '—'}</span>
+        <Chips foto={!!reporte.foto_key} />
+      </td>
+      <td className="ge-td ge-td-usuario" title={reporte.identidad}>
+        <span className="ge-badge ge-badge-neutro">{reporte.tipo_identidad === 'cuenta' ? 'Cuenta' : 'Invitado'}</span>
+        <span className="ge-usuario-id">{reporte.identidad.slice(0, 8)}</span>
+      </td>
+      <td className="ge-td ge-td-t">{tiempoRelativo(reporte.fecha)}</td>
+      <td className="ge-td" onClick={e => e.stopPropagation()}>
+        <button className="ge-btn-accion" onClick={onDetalle}><Eye size={14} /> Incidencia</button>
       </td>
     </tr>
+  );
+}
+
+/** Reportes sintéticos para el modo demostración (sin API). */
+function reportesMock(inc: Incidencia): Reporte[] {
+  const n = Math.max(1, inc.num_reportes);
+  return Array.from({ length: n }, (_, k) => ({
+    id: `${inc.id}-r${k + 1}`,
+    incidencia_id: inc.id,
+    identidad: `demo${(k % Math.max(1, inc.num_personas)) + 1}-${inc.id}`,
+    tipo_identidad: k % 3 === 0 ? 'cuenta' : 'invitado',
+    descripcion: inc.descripcion,
+    foto_key: inc.con_foto && k === 0 ? 'demo' : undefined,
+    lat: inc.lat, lon: inc.lon, geohash: inc.geohash,
+    clasificacion: { tipo: inc.tipo, severidad: inc.severidad, confianza: 1 },
+    fecha: new Date(new Date(inc.ultimo_reporte).getTime() - k * 4 * 60_000).toISOString(),
+  }));
+}
+
+function ThOrden({ col, etiqueta, orden, onOrden }: {
+  col: ColumnaOrden; etiqueta: string; orden: { col: ColumnaOrden; dir: DirOrden }; onOrden: (c: ColumnaOrden) => void;
+}) {
+  const activo = orden.col === col;
+  const Icono = !activo ? ArrowUpDown : orden.dir === 'asc' ? ChevronUp : ChevronDown;
+  return (
+    <th className="ge-th" aria-sort={activo ? (orden.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+      <button type="button" className={`ge-th-btn ${activo ? 'ge-th-btn-on' : ''}`} onClick={() => onOrden(col)}>
+        {etiqueta} <Icono size={12} />
+      </button>
+    </th>
   );
 }
 
@@ -257,6 +436,16 @@ export default function GestionEmergencias() {
   const [busqueda, setBusqueda] = useState('');
   const [filTipo,  setFilTipo]  = useState<string>('todos');
   const [filEst,   setFilEst]   = useState<string>('activas');
+  const [filPrio,  setFilPrio]  = useState<PrioridadNivel | 'todas'>('todas');
+  const [soloCriticas, setSoloCriticas] = useState(false);
+  const [soloSinAtender, setSoloSinAtender] = useState(false);
+  const [soloFoto, setSoloFoto] = useState(false);
+  const [orden, setOrden] = useState<{ col: ColumnaOrden; dir: DirOrden }>({ col: 'prioridad', dir: 'desc' });
+  const [agrupar,  setAgrupar]  = useState<'incidencias' | 'reportes'>('incidencias');
+  const [reportesPor, setReportesPor] = useState<Record<string, Reporte[]>>({});
+  const [cargandoRep, setCargandoRep] = useState(false);
+  const [ocupadas, setOcupadas] = useState<Set<string>>(new Set());
+  const [errorRapido, setErrorRapido] = useState<string | null>(null);
 
   async function guardar(id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) {
     // Con API, el servidor es la fuente de verdad: se muestra lo que devolvió.
@@ -265,16 +454,81 @@ export default function GestionEmergencias() {
     setDetalle(d => d && d.id === id ? { ...d, ...cambios } : d);
   }
 
-  const filtradas = datos.filter(i => {
+  /** Cambio desde la fila: se refleja al instante y se revierte si el servidor lo rechaza. */
+  async function cambioRapido(inc: Incidencia, cambios: CambioRapido) {
+    const previo = { prioridad: inc.prioridad, estado: inc.estado };
+    setErrorRapido(null);
+    setOcupadas(s => new Set(s).add(inc.id));
+    setDatos(prev => prev.map(i => i.id === inc.id ? { ...i, ...cambios } : i));
+    try {
+      await guardar(inc.id, cambios.prioridad ?? previo.prioridad, cambios.estado ?? previo.estado);
+    } catch (e) {
+      setDatos(prev => prev.map(i => i.id === inc.id ? { ...i, ...previo } : i));
+      setErrorRapido(e instanceof Error ? e.message : 'No se pudo guardar el cambio.');
+    } finally {
+      setOcupadas(s => { const n = new Set(s); n.delete(inc.id); return n; });
+    }
+  }
+
+  const hayFiltros = busqueda !== '' || filTipo !== 'todos' || filEst !== 'activas' || filPrio !== 'todas'
+    || soloCriticas || soloSinAtender || soloFoto;
+  function limpiarFiltros() {
+    setBusqueda(''); setFilTipo('todos'); setFilEst('activas'); setFilPrio('todas');
+    setSoloCriticas(false); setSoloSinAtender(false); setSoloFoto(false);
+  }
+  function alternarOrden(col: ColumnaOrden) {
+    setOrden(o => o.col === col ? { col, dir: o.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: 'desc' });
+  }
+
+  const filtradas = useMemo(() => datos.filter(i => {
     if (filTipo !== 'todos' && i.tipo !== filTipo) return false;
-    if (filEst === 'activas' && (i.estado === 'resuelta' || i.estado === 'descartada')) return false;
+    if (filPrio !== 'todas' && i.prioridad !== filPrio) return false;
+    if (filEst === 'activas' && !esActiva(i)) return false;
     if (filEst !== 'activas' && filEst !== 'todos' && i.estado !== filEst) return false;
+    if (soloCriticas && !esCritica(i)) return false;
+    if (soloSinAtender && !sinAtender(i)) return false;
+    if (soloFoto && !i.con_foto) return false;
     if (busqueda) {
       const q = busqueda.toLowerCase();
       if (!i.descripcion?.toLowerCase().includes(q) && !i.tipo.includes(q) && !i.id.includes(q)) return false;
     }
     return true;
-  });
+  }).sort((a, b) => comparar(a, b, orden.col, orden.dir)),
+  [datos, filTipo, filPrio, filEst, soloCriticas, soloSinAtender, soloFoto, busqueda, orden]);
+
+  // Vista «por reporte»: carga los reportes de cada incidencia visible (una sola vez por incidencia).
+  const idsVisibles = filtradas.map(i => i.id).join('|');
+  useEffect(() => {
+    if (vista !== 'lista' || agrupar !== 'reportes') return;
+    const faltan = filtradas.filter(i => !(i.id in reportesPor));
+    if (faltan.length === 0) return;
+    if (!hayApi) {
+      setReportesPor(prev => ({ ...prev, ...Object.fromEntries(faltan.map(i => [i.id, reportesMock(i)])) }));
+      return;
+    }
+    let activo = true;
+    setCargandoRep(true);
+    Promise.all(faltan.map(i =>
+      api.detalleAdmin(i.id).then(d => [i.id, d.reportes] as const).catch(() => [i.id, [] as Reporte[]] as const),
+    )).then(pares => {
+      if (activo) setReportesPor(prev => ({ ...prev, ...Object.fromEntries(pares) }));
+    }).finally(() => { if (activo) setCargandoRep(false); });
+    return () => { activo = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vista, agrupar, idsVisibles]);
+
+  const filasReporte = useMemo<ReporteFila[]>(() => {
+    if (agrupar !== 'reportes') return [];
+    const q = busqueda.toLowerCase();
+    return filtradas
+      .flatMap(inc => (reportesPor[inc.id] ?? []).map(reporte => ({ reporte, inc })))
+      .filter(({ reporte }) => (!q || (reporte.descripcion ?? '').toLowerCase().includes(q)) && (!soloFoto || !!reporte.foto_key))
+      .sort((a, b) => b.reporte.fecha.localeCompare(a.reporte.fecha));
+  }, [agrupar, filtradas, reportesPor, busqueda, soloFoto]);
+
+  const porReporte = vista === 'lista' && agrupar === 'reportes';
+  const total  = porReporte ? filasReporte.length : filtradas.length;
+  const unidad = porReporte ? 'reporte' : 'incidencia';
 
   return (
     <div className="ge-pagina">
@@ -304,59 +558,105 @@ export default function GestionEmergencias() {
         </div>
       </header>
 
-      {/* Barra de herramientas */}
-      <div className="ge-toolbar">
-        <input className="ge-search" type="search" placeholder="Buscar por descripción o tipo…"
-          value={busqueda} onChange={e => setBusqueda(e.target.value)} />
-        <select className="ge-select-sm" value={filTipo} onChange={e => setFilTipo(e.target.value)}>
-          <option value="todos">Todos los tipos</option>
-          {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
-        </select>
-        <select className="ge-select-sm" value={filEst} onChange={e => setFilEst(e.target.value)}>
-          <option value="activas">Solo activas</option>
-          <option value="todos">Todos los estados</option>
-          {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
-        </select>
-        <div className="ge-select-grupo" role="group" aria-label="Vista">
-          <button className={`ge-sel-btn ${vista === 'lista' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('lista')}>Lista</button>
-          <button className={`ge-sel-btn ${vista === 'mapa' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('mapa')}>Mapa</button>
-        </div>
-        <button className="ge-select-sm" onClick={() => void recargar()} disabled={cargando}>↻ Actualizar</button>
-        <span className="ge-conteo">{filtradas.length} incidencia{filtradas.length !== 1 ? 's' : ''}</span>
-      </div>
+      <div className="ge-cuerpo">
+        <PanelResumen datos={datos} filPrio={filPrio} filEst={filEst} filTipo={filTipo} soloCriticas={soloCriticas}
+          onPrio={p => setFilPrio(f => f === p ? 'todas' : p)}
+          onEstado={e => setFilEst(f => f === e ? 'activas' : e)}
+          onTipo={t => setFilTipo(f => f === t ? 'todos' : t)}
+          onCriticas={() => setSoloCriticas(v => !v)} />
 
-      {error && <p role="alert" className="ge-empty" style={{ color: '#dc2626' }}>{error}</p>}
-      {cargando && !error && <p className="ge-empty">Cargando incidencias…</p>}
-      {vista === 'mapa' ? (
-        <div className="ge-mapa-area">
-          <MapaIncidencias incidencias={filtradas} cargando={cargando} seleccionada={detalle}
-            onSeleccionar={inc => { if (inc) setDetalle(inc); }} />
+        <div className="ge-contenido">
+          {/* Barra de herramientas */}
+          <div className="ge-toolbar">
+            <input className="ge-search" type="search" placeholder="Buscar por descripción o tipo…" aria-label="Buscar"
+              value={busqueda} onChange={e => setBusqueda(e.target.value)} />
+            <select className="ge-select-sm" value={filTipo} onChange={e => setFilTipo(e.target.value)} aria-label="Filtrar por tipo">
+              <option value="todos">Todos los tipos</option>
+              {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
+            </select>
+            <select className="ge-select-sm" value={filEst} onChange={e => setFilEst(e.target.value)} aria-label="Filtrar por estado">
+              <option value="activas">Solo activas</option>
+              <option value="todos">Todos los estados</option>
+              {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
+            </select>
+            <div className="ge-select-grupo" role="group" aria-label="Vista">
+              <button className={`ge-sel-btn ge-btn-ico ${vista === 'lista' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('lista')}><List size={14} /> Lista</button>
+              <button className={`ge-sel-btn ge-btn-ico ${vista === 'mapa' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('mapa')}><MapaIcono size={14} /> Mapa</button>
+            </div>
+            {vista === 'lista' && (
+              <div className="ge-select-grupo" role="group" aria-label="Agrupación">
+                <button className={`ge-sel-btn ge-btn-ico ${agrupar === 'incidencias' ? 'ge-sel-btn-on' : ''}`} onClick={() => setAgrupar('incidencias')}
+                  title="Vista en conjunto: una fila por incidencia"><Layers size={14} /> En conjunto</button>
+                <button className={`ge-sel-btn ge-btn-ico ${agrupar === 'reportes' ? 'ge-sel-btn-on' : ''}`} onClick={() => setAgrupar('reportes')}
+                  title="Una fila por cada reporte de un usuario"><ListTree size={14} /> Por reporte</button>
+              </div>
+            )}
+            <button className="ge-select-sm ge-btn-ico" onClick={() => void recargar()} disabled={cargando}><RefreshCw size={14} /> Actualizar</button>
+            <span className="ge-conteo">{total} {unidad}{total !== 1 ? 's' : ''}</span>
+          </div>
+
+          {/* Filtros rápidos */}
+          <div className="ge-rapidos" role="group" aria-label="Filtros rápidos">
+            <button type="button" className={`ge-rapido ${soloCriticas ? 'ge-rapido-on' : ''}`} aria-pressed={soloCriticas} onClick={() => setSoloCriticas(v => !v)}><Flame size={13} /> Críticas</button>
+            <button type="button" className={`ge-rapido ${soloSinAtender ? 'ge-rapido-on' : ''}`} aria-pressed={soloSinAtender} onClick={() => setSoloSinAtender(v => !v)}><Clock size={13} /> Sin atender</button>
+            <button type="button" className={`ge-rapido ${soloFoto ? 'ge-rapido-on' : ''}`} aria-pressed={soloFoto} onClick={() => setSoloFoto(v => !v)}><Camera size={13} /> Con foto</button>
+            {hayFiltros && <button type="button" className="ge-rapido ge-rapido-limpiar" onClick={limpiarFiltros}><FilterX size={13} /> Limpiar filtros</button>}
+          </div>
+
+          {error && <p role="alert" className="ge-empty" style={{ color: '#dc2626' }}>{error}</p>}
+          {errorRapido && <p role="alert" className="ge-aviso-error">{errorRapido}</p>}
+          {cargando && !error && <p className="ge-empty">Cargando incidencias…</p>}
+          {vista === 'mapa' ? (
+            <div className="ge-mapa-area">
+              <MapaIncidencias incidencias={filtradas} cargando={cargando} seleccionada={detalle}
+                onSeleccionar={inc => { if (inc) setDetalle(inc); }} />
+            </div>
+          ) : agrupar === 'reportes' ? (
+            <div className="ge-tabla-wrapper">
+              <table className="ge-tabla">
+                <thead>
+                  <tr>
+                    <th className="ge-th">Tipo</th>
+                    <th className="ge-th ge-th-desc">Reporte</th>
+                    <th className="ge-th">Usuario</th>
+                    <th className="ge-th">Enviado</th>
+                    <th className="ge-th">Acción</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filasReporte.map(f => (
+                    <FilaReporte key={f.reporte.id} {...f} onDetalle={() => setDetalle(f.inc)} />
+                  ))}
+                </tbody>
+              </table>
+              {cargandoRep && <p className="ge-empty">Cargando reportes…</p>}
+              {!cargando && !cargandoRep && filasReporte.length === 0 && <p className="ge-empty">Sin reportes para los filtros actuales.</p>}
+            </div>
+          ) : (
+            <div className="ge-tabla-wrapper">
+              <table className="ge-tabla">
+                <thead>
+                  <tr>
+                    <th className="ge-th">Tipo</th>
+                    <th className="ge-th ge-th-desc">Descripción</th>
+                    <ThOrden col="prioridad" etiqueta="Prioridad" orden={orden} onOrden={alternarOrden} />
+                    <th className="ge-th">Estado</th>
+                    <ThOrden col="actualizacion" etiqueta="Actualización" orden={orden} onOrden={alternarOrden} />
+                    <th className="ge-th">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtradas.map(i => (
+                    <FilaIncidencia key={i.id} inc={i} ocupada={ocupadas.has(i.id)}
+                      onDetalle={() => setDetalle(i)} onCambio={c => void cambioRapido(i, c)} />
+                  ))}
+                </tbody>
+              </table>
+              {!cargando && filtradas.length === 0 && <p className="ge-empty">Sin resultados para los filtros actuales.</p>}
+            </div>
+          )}
         </div>
-      ) : (
-        <div className="ge-tabla-wrapper">
-          <table className="ge-tabla">
-            <thead>
-              <tr>
-                <th className="ge-th">Tipo</th>
-                <th className="ge-th">Prioridad</th>
-                <th className="ge-th">Estado</th>
-                <th className="ge-th ge-th-desc">Descripción</th>
-                <th className="ge-th">Personas</th>
-                <th className="ge-th">Reportes</th>
-                <th className="ge-th">Foto</th>
-                <th className="ge-th">Actualización</th>
-                <th className="ge-th">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtradas.map(i => (
-                <FilaIncidencia key={i.id} inc={i} onDetalle={() => setDetalle(i)} />
-              ))}
-            </tbody>
-          </table>
-          {!cargando && filtradas.length === 0 && <p className="ge-empty">Sin resultados para los filtros actuales.</p>}
-        </div>
-      )}
+      </div>
 
       {/* Modal */}
       {detalle && <ModalDetalle key={detalle.id} inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}

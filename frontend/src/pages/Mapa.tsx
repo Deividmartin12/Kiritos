@@ -1,11 +1,14 @@
 /**
  * Mapa.tsx — Pantalla 1 pública (ruta /)
- * RF05: genera reporte a partir de la conversación → navega a /reportar
+ * RF05: genera reporte a partir de la conversación → abre PanelChat
  */
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
-import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
+import IconoTipo from '../components/IconoTipo';
+import PanelChat from '../features/chat/PanelChat';
+import MenuMunicipalidad from '../components/MenuMunicipalidad';
+import type { UbicacionChat } from '../types';
+import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
 import { distanciaM, textoDistancia, type Punto } from '../features/mapa/geo';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
@@ -29,12 +32,13 @@ function Header({ onReportar }: { onReportar: () => void }) {
         </div>
       </div>
       <div className="km-header-acciones">
-        <a href="/municipalidad/login" className="km-link-admin">Acceso municipalidad</a>
-        <button className="km-btn-reportar" onClick={onReportar}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <MenuMunicipalidad />
+        <button className="km-btn km-btn-primario" onClick={onReportar}>
+          <svg className="km-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          Reportar emergencia
+          <span className="km-txt-largo">Reportar emergencia</span>
+          <span className="km-txt-corto">Reportar</span>
         </button>
       </div>
     </header>
@@ -81,7 +85,7 @@ function Filtros({ filtros, setFiltros }: { filtros: ReturnType<typeof useIncide
         {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => (
           <button key={t} className={`km-chip ${filtros.tipos.has(t) ? 'km-chip-on' : ''}`}
             onClick={() => toggleSet('tipos', t)}>
-            {ICONO_TIPO[t]} {ETIQUETA_TIPO[t]}
+            <IconoTipo tipo={t} size={13} /> {ETIQUETA_TIPO[t]}
           </button>
         ))}
       </div>
@@ -121,7 +125,7 @@ function TarjetaInc({ inc, sel, onClick, distancia }: { inc: Incidencia; sel: bo
   return (
     <button className={`km-tarjeta ${sel ? 'km-tarjeta-sel' : ''} ${!activa ? 'km-tarjeta-off' : ''}`} onClick={onClick}>
       <div className="km-tarjeta-cabeza">
-        <span className="km-tarjeta-icono">{ICONO_TIPO[inc.tipo]}</span>
+        <span className="km-tarjeta-icono"><IconoTipo tipo={inc.tipo} size={14} /></span>
         <span className="km-tarjeta-tipo" style={{ color: activa ? color : '#9ca3af' }}>{ETIQUETA_TIPO[inc.tipo]}</span>
         <span className="km-tarjeta-badge"
           style={activa ? { background:`${color}15`, color, border:`1px solid ${color}45` } : {}}>
@@ -157,7 +161,7 @@ function CercaDeMi({ cerca, total }: { cerca: Cerca; total: number }) {
     <div className="km-seccion">
       <p className="km-label">Riesgos cerca de mí</p>
       {!cerca.ubicacion ? (
-        <button className="km-btn-reportar" onClick={cerca.localizar} disabled={cerca.buscando} style={{ width: '100%', justifyContent: 'center' }}>
+        <button className="km-btn km-btn-primario" onClick={cerca.localizar} disabled={cerca.buscando} style={{ width: '100%', justifyContent: 'center' }}>
           {cerca.buscando ? 'Buscando tu ubicación…' : '📍 Usar mi ubicación'}
         </button>
       ) : (
@@ -240,13 +244,14 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
 // ─── Página ───────────────────────────────────────────────────────────────────
 
 export default function Mapa() {
-  const navigate = useNavigate();
   const { incidencias: todas, cargando, error, filtros, setFiltros, recargar } = useIncidencias();
   const [sel,    setSel]    = useState<Incidencia|null>(null);
   const [ubicacion, setUbicacion] = useState<Punto | null>(null);
   const [radioKm,   setRadioKm]   = useState(2);
   const [buscando,  setBuscando]  = useState(false);
   const [errorUbic, setErrorUbic] = useState<string | null>(null);
+  const [panelAbierto, setPanelAbierto] = useState(false);
+  const [pinTemporal, setPinTemporal] = useState<{ lat: number; lng: number; etiqueta?: string } | null>(null);
 
   function localizar() {
     if (!navigator.geolocation) { setErrorUbic('Tu navegador no permite obtener la ubicación.'); return; }
@@ -276,7 +281,7 @@ export default function Mapa() {
 
   return (
     <div className="km-pagina">
-      <Header onReportar={() => navigate('/reportar')} />
+      <Header onReportar={() => setPanelAbierto(true)} />
       <div className="km-cuerpo">
         <Panel
           incidencias={incidencias} cargando={cargando} error={error}
@@ -285,9 +290,27 @@ export default function Mapa() {
           cerca={cerca} distancias={distancias}
         />
         <div className="km-mapa-area">
-          <MapaIncidencias incidencias={incidencias} cargando={cargando} seleccionada={sel} onSeleccionar={setSel} ubicacionUsuario={ubicacion} />
+          <MapaIncidencias
+            incidencias={incidencias}
+            cargando={cargando}
+            seleccionada={sel}
+            onSeleccionar={setSel}
+            ubicacionUsuario={
+              pinTemporal
+                ? { lat: pinTemporal.lat, lon: pinTemporal.lng }
+                : ubicacion
+            }
+          />
         </div>
       </div>
+      <PanelChat
+        abierto={panelAbierto}
+        onAbrir={() => setPanelAbierto(true)}
+        onCerrar={() => setPanelAbierto(false)}
+        onUbicacionCompartida={(u: UbicacionChat) => {
+          setPinTemporal({ lat: u.lat, lng: u.lng, etiqueta: u.etiqueta });
+        }}
+      />
     </div>
   );
 }
