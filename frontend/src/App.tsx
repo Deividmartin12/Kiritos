@@ -1,28 +1,41 @@
 /**
- * App.tsx — enrutador principal de Kiritos.
+ * App.tsx — enrutador principal de Kiritos. Dos grupos de pantallas, una por tipo de usuario.
  *
- * Rutas:
- *   /           → Mapa público con incidencias de Perú (ciudadano)
- *   /reportar   → Chat de reporte de emergencias (ciudadano) RF01-RF04
- *   /operador   → Gestión de emergencias (operador)          RF08-RF11
- *   /admin      → Dashboard administrativo (autoridad)       RF12-RF15
+ * Ciudadano (sin login):
+ *   /                          → Mapa con los riesgos cercanos
+ *   /reportar                  → Chat de reporte de emergencias
+ * Municipalidad (login obligatorio, se valida el rol):
+ *   /municipalidad/login       → Acceso del personal
+ *   /municipalidad/operador    → Gestión: lista y mapa            (operador y gerente)
+ *   /municipalidad/gerente     → Dashboard de toda la gestión     (solo gerente)
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import AuthProvider       from './features/auth/AuthProvider';
+import RutaProtegida      from './features/auth/RutaProtegida';
 import Mapa               from './pages/Mapa';
 import Reportar           from './pages/Reportar';
+import RedirigirPanel from './features/auth/RedirigirPanel';
+import Login              from './pages/Login';
 import GestionEmergencias from './pages/GestionEmergencias';
 import Dashboard          from './pages/Dashboard';
 
 export default function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/"         element={<Mapa />} />
-        <Route path="/reportar" element={<Reportar />} />
-        <Route path="/operador" element={<GestionEmergencias />} />
-        <Route path="/admin"    element={<Dashboard />} />
-        <Route path="*"         element={<Navigate to="/" replace />} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/"         element={<Mapa />} />
+          <Route path="/reportar" element={<Reportar />} />
+          <Route path="/municipalidad"          element={<RedirigirPanel />} />
+          <Route path="/municipalidad/login"    element={<Login />} />
+          <Route path="/municipalidad/operador" element={<RutaProtegida roles={['operador', 'gerente']}><GestionEmergencias /></RutaProtegida>} />
+          <Route path="/municipalidad/gerente"  element={<RutaProtegida roles={['gerente']}><Dashboard /></RutaProtegida>} />
+          {/* Rutas antiguas */}
+          <Route path="/operador" element={<Navigate to="/municipalidad" replace />} />
+          <Route path="/admin"    element={<Navigate to="/municipalidad" replace />} />
+          <Route path="*"         element={<Navigate to="/" replace />} />
+        </Routes>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

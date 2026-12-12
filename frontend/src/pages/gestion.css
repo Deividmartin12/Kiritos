@@ -91,3 +91,6 @@
   .ge-toolbar { padding: 8px 10px; }
   .ge-stats { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Vista de mapa del operador */
+.ge-mapa-area { flex: 1 1 auto; position: relative; min-height: 0; }

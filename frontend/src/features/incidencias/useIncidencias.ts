@@ -1,8 +1,12 @@
 /**
- * useIncidencias — datos mock centrados en Perú (Lima, Callao, provincias).
- * Coordenadas reales de distritos peruanos para que el mapa muestre zonas auténticas.
+ * useIncidencias — carga las incidencias desde la API REST.
+ *   modo 'publico': GET /publico/incidencias (mapa ciudadano, solo abiertas)
+ *   modo 'admin'  : GET /admin/incidencias    (personal, todos los estados; requiere sesión)
+ * Sin VITE_API_URL usa datos mock centrados en Perú (modo demostración).
  */
 import { useCallback, useEffect, useState } from 'react';
+import { hayApi } from '../../config';
+import { api, ErrorApi } from '../../services/api';
 import type { Incidencia } from '../../types';
 
 const ahora = Date.now();
@@ -167,12 +171,19 @@ export const FILTROS_INICIALES: FiltrosIncidencias = {
   busqueda:    '',
 };
 
+export type ModoIncidencias = 'publico' | 'admin';
+
 async function fetchMock(): Promise<Incidencia[]> {
   await new Promise((r) => setTimeout(r, 500));
   return MOCK_INCIDENCIAS;
 }
 
-export function useIncidencias() {
+async function obtener(modo: ModoIncidencias): Promise<Incidencia[]> {
+  if (!hayApi) return fetchMock();
+  return modo === 'admin' ? api.listarAdmin() : api.listarPublicas();
+}
+
+export function useIncidencias(modo: ModoIncidencias = 'publico') {
   const [todas,     setTodas]     = useState<Incidencia[]>([]);
   const [cargando,  setCargando]  = useState(true);
   const [error,     setError]     = useState<string | null>(null);
@@ -182,13 +193,17 @@ export function useIncidencias() {
     setCargando(true);
     setError(null);
     try {
-      setTodas(await fetchMock());
-    } catch {
-      setError('No se pudieron cargar las incidencias.');
+      setTodas(await obtener(modo));
+    } catch (e) {
+      setError(
+        e instanceof ErrorApi && (e.estado === 401 || e.estado === 403)
+          ? 'No tienes permiso para ver estas incidencias.'
+          : 'No se pudieron cargar las incidencias.',
+      );
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [modo]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -204,5 +219,5 @@ export function useIncidencias() {
     return true;
   });
 
-  return { incidencias, todas, cargando, error, filtros, setFiltros, recargar: cargar };
+  return { incidencias, todas, setTodas, cargando, error, filtros, setFiltros, recargar: cargar };
 }

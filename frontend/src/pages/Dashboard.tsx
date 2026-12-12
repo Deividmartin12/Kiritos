@@ -6,7 +6,9 @@
  * RF15: incidentes recientes y zonas con mayor concentración
  */
 import { useMemo, useState } from 'react';
-import { MOCK_INCIDENCIAS } from '../features/incidencias/useIncidencias';
+import { hayCognito } from '../config';
+import { useAuth } from '../features/auth/contextoAuth';
+import { useIncidencias } from '../features/incidencias/useIncidencias';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
 import './dashboard.css';
@@ -149,20 +151,22 @@ function TablaRecientes({ incidencias }: { incidencias: Incidencia[] }) {
 // ─── Página ───────────────────────────────────────────────────────────────────
 
 export default function Dashboard() {
+  const { todas, cargando, error } = useIncidencias('admin');
+  const { cerrarSesion } = useAuth();
   const [filTipo,  setFilTipo]  = useState('todos');
   const [filPrio,  setFilPrio]  = useState('todos');
   const [filEst,   setFilEst]   = useState('todos');
   const [filSoloA, setFilSoloA] = useState(false);
 
   const datos = useMemo(() => {
-    return MOCK_INCIDENCIAS.filter(i => {
+    return todas.filter(i => {
       if (filTipo !== 'todos' && i.tipo !== filTipo) return false;
       if (filPrio !== 'todos' && i.prioridad !== filPrio) return false;
       if (filEst  !== 'todos' && i.estado !== filEst) return false;
       if (filSoloA && (i.estado === 'resuelta' || i.estado === 'descartada')) return false;
       return true;
     });
-  }, [filTipo, filPrio, filEst, filSoloA]);
+  }, [todas, filTipo, filPrio, filEst, filSoloA]);
 
   // KPIs
   const total     = datos.length;
@@ -208,10 +212,16 @@ export default function Dashboard() {
           </div>
         </div>
         <div className="db-header-nav">
-          <a href="/" className="db-nav-link">← Mapa</a>
-          <a href="/operador" className="db-nav-link">Gestión operador</a>
+          <a href="/municipalidad/operador" className="db-nav-link">Gestión operador</a>
+          {hayCognito && (
+            <button className="db-nav-link" onClick={() => void cerrarSesion()} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              Salir
+            </button>
+          )}
         </div>
       </header>
+      {error && <p role="alert" style={{ color: '#dc2626', padding: '8px 20px' }}>{error}</p>}
+      {cargando && !error && <p style={{ padding: '8px 20px' }}>Cargando incidencias…</p>}
 
       {/* Filtros RF14 */}
       <div className="db-filtros">

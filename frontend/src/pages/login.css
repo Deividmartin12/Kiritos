@@ -1,0 +1,29 @@
+.lg-pagina { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: 20px;
+  background: linear-gradient(160deg, #142B4A 0%, #1e3a63 100%); font-family: system-ui,'Segoe UI',Roboto,sans-serif; }
+.lg-tarjeta { width: 100%; max-width: 400px; background: #fff; border-radius: 14px; padding: 28px 28px 24px;
+  box-shadow: 0 20px 50px rgba(0,0,0,.35); color: #1E293B; }
+.lg-marca { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.lg-marca-nombre { font-size: 18px; font-weight: 700; color: #142B4A; line-height: 1.1; }
+.lg-marca-sub { font-size: 12px; color: #64748b; }
+.lg-titulo { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+.lg-texto { font-size: 13px; color: #475569; line-height: 1.45; margin-bottom: 14px; }
+.lg-campo { display: block; margin-bottom: 12px; }
+.lg-etiqueta { display: block; font-size: 12px; font-weight: 600; color: #475569; margin-bottom: 5px; }
+.lg-input { width: 100%; padding: 10px 12px; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 14px;
+  font-family: inherit; color: #1E293B; outline: none; background: #fff; }
+.lg-input:focus { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+.lg-input-codigo { text-align: center; letter-spacing: 6px; font-size: 20px; font-weight: 600; }
+.lg-clave-fila { position: relative; }
+.lg-ver { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none;
+  color: #2563EB; font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px; }
+.lg-boton { width: 100%; margin-top: 6px; padding: 11px; border: none; border-radius: 8px; background: #2563EB;
+  color: #fff; font-size: 14px; font-weight: 600; font-family: inherit; cursor: pointer; }
+.lg-boton:hover:not(:disabled) { background: #1d4ed8; }
+.lg-boton:disabled { opacity: .6; cursor: default; }
+.lg-error { margin-top: 10px; padding: 9px 11px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
+.lg-qr { display: block; margin: 4px auto 10px; border: 1px solid #e2e8f0; border-radius: 8px; }
+.lg-secreto { font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 600; word-break: break-all;
+  background: #f1f5f9; padding: 8px 10px; border-radius: 6px; margin-bottom: 12px; text-align: center; user-select: all; }
+.lg-pie { margin-top: 16px; text-align: center; font-size: 12px; }
+.lg-pie a { color: #64748b; text-decoration: none; }
+.lg-pie a:hover { text-decoration: underline; }

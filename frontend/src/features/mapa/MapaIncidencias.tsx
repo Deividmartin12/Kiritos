@@ -16,6 +16,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { useEffect, useRef, useState } from 'react';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../../types';
+import { ESTILO_MAPA, FUENTE_ETIQUETAS } from './estilo';
 import {
   bucketPersonas,
   claveImagenPin,
@@ -33,23 +34,6 @@ import {
   todasLasClavesPines,
   type BucketTamaño,
 } from './pines';
-
-// ─── Estilo OSM sin API key ───────────────────────────────────────────────────
-
-const ESTILO_OSM: maplibregl.StyleSpecification = {
-  version: 8,
-  glyphs:  'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-  sources: {
-    osm: {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxzoom: 19,
-    },
-  },
-  layers: [{ id: 'osm-tiles', type: 'raster', source: 'osm', minzoom: 0, maxzoom: 22 }],
-};
 
 // Lima, Perú
 const CENTRO_PERU: [number, number] = [-77.0428, -12.0464];
@@ -100,9 +84,11 @@ interface Props {
   cargando:       boolean;
   seleccionada?:  Incidencia | null;
   onSeleccionar?: (inc: Incidencia | null) => void;
+  /** Ubicación de la persona (mapa ciudadano): se marca y se centra el mapa en ella. */
+  ubicacionUsuario?: { lat: number; lon: number } | null;
 }
 
-export default function MapaIncidencias({ incidencias, cargando, seleccionada, onSeleccionar }: Props) {
+export default function MapaIncidencias({ incidencias, cargando, seleccionada, onSeleccionar, ubicacionUsuario }: Props) {
   const divRef    = useRef<HTMLDivElement>(null);
   const mapaRef   = useRef<maplibregl.Map | null>(null);
   const popupRef  = useRef<maplibregl.Popup | null>(null);
@@ -115,7 +101,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
 
     const mapa = new maplibregl.Map({
       container: divRef.current,
-      style:     ESTILO_OSM,
+      style:     ESTILO_MAPA,
       center:    CENTRO_PERU,
       zoom:      ZOOM_LIMA,
       minZoom:   4,
@@ -319,7 +305,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
         filter: ['>=', ['get', 'num_personas'], 2],
         layout: {
           'text-field':            ['to-string', ['get', 'num_personas']],
-          'text-font':             ['Open Sans Bold', 'Arial Unicode MS Regular'],
+          'text-font':             [FUENTE_ETIQUETAS],
           'text-size':             ['interpolate', ['linear'], ['zoom'], 10, 9, 15, 12],
           'text-anchor':           'bottom',
           'text-offset':           [0, -2.1],
@@ -415,6 +401,23 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
     if (!mapa || !seleccionada) return;
     mapa.flyTo({ center: [seleccionada.lon, seleccionada.lat], zoom: 15, speed: 1.6, curve: 1.4 });
   }, [seleccionada]);
+
+  // ── Marcar y centrar en la ubicación de la persona ────────────────────────
+  const marcadorRef = useRef<maplibregl.Marker | null>(null);
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!mapa || !listo) return;
+    marcadorRef.current?.remove();
+    marcadorRef.current = null;
+    if (!ubicacionUsuario) return;
+    const punto = document.createElement('div');
+    punto.title = 'Tu ubicación';
+    punto.style.cssText = 'width:16px;height:16px;border-radius:50%;background:#2563EB;border:3px solid #fff;box-shadow:0 0 0 2px #2563EB,0 2px 6px rgba(0,0,0,.35)';
+    marcadorRef.current = new maplibregl.Marker({ element: punto })
+      .setLngLat([ubicacionUsuario.lon, ubicacionUsuario.lat])
+      .addTo(mapa);
+    mapa.flyTo({ center: [ubicacionUsuario.lon, ubicacionUsuario.lat], zoom: 14, speed: 1.4 });
+  }, [ubicacionUsuario, listo]);
 
   return (
     <div className="mapa-contenedor">

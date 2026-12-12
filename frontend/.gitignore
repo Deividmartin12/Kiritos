@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Worker de MapLibre (lo genera scripts/copiar-worker-maplibre.mjs)
+public/maplibre/

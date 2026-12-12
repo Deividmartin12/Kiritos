@@ -1,1 +1,54 @@
-// TODO: llamadas HTTP con el token de Cognito
+/** Cliente HTTP de la API REST. Rutas: /publico (abierta), /admin (grupo municipalidad). */
+import { config } from '../config';
+import type { EstadoIncidencia, Incidencia, PrioridadNivel, Reporte } from '../types';
+import { leerToken } from './cognito';
+
+export class ErrorApi extends Error {
+  estado: number;
+  constructor(estado: number, mensaje: string) {
+    super(mensaje);
+    this.estado = estado;
+  }
+}
+
+async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, conToken = false): Promise<T> {
+  const cabeceras: Record<string, string> = {};
+  if (cuerpo !== undefined) cabeceras['Content-Type'] = 'application/json';
+  if (conToken) {
+    const token = await leerToken();
+    if (!token) throw new ErrorApi(401, 'Inicia sesion para continuar.');
+    cabeceras.Authorization = `Bearer ${token}`;
+  }
+  const r = await fetch(`${config.apiUrl}${ruta}`, {
+    method: metodo,
+    headers: cabeceras,
+    body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+  });
+  if (!r.ok) {
+    let detalle = `Error ${r.status}`;
+    try {
+      const j = await r.json();
+      if (typeof j.detail === 'string') detalle = j.detail;
+    } catch {
+      /* respuesta sin JSON */
+    }
+    throw new ErrorApi(r.status, detalle);
+  }
+  return (await r.json()) as T;
+}
+
+export interface DetalleIncidencia {
+  incidencia: Incidencia;
+  reportes: Reporte[];
+}
+
+export const api = {
+  /** Mapa publico: incidencias abiertas. */
+  listarPublicas: () => pedir<Incidencia[]>('GET', '/publico/incidencias'),
+  /** Panel del personal: todos los estados. */
+  listarAdmin: () => pedir<Incidencia[]>('GET', '/admin/incidencias?limite=200', undefined, true),
+  detalleAdmin: (id: string) =>
+    pedir<DetalleIncidencia>('GET', `/admin/incidencias/${encodeURIComponent(id)}`, undefined, true),
+  actualizarIncidencia: (id: string, cambios: { estado?: EstadoIncidencia; prioridad?: PrioridadNivel }) =>
+    pedir<Incidencia>('PATCH', `/admin/incidencias/${encodeURIComponent(id)}`, cambios, true),
+};

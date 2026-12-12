@@ -2,10 +2,11 @@
  * Mapa.tsx — Pantalla 1 pública (ruta /)
  * RF05: genera reporte a partir de la conversación → navega a /reportar
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
+import { distanciaM, textoDistancia, type Punto } from '../features/mapa/geo';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
 import './mapa.css';
@@ -28,7 +29,7 @@ function Header({ onReportar }: { onReportar: () => void }) {
         </div>
       </div>
       <div className="km-header-acciones">
-        <a href="/admin" className="km-link-admin">Panel municipal</a>
+        <a href="/municipalidad/login" className="km-link-admin">Acceso municipalidad</a>
         <button className="km-btn-reportar" onClick={onReportar}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
@@ -114,7 +115,7 @@ function tiempoCorto(iso: string): string {
   return `${Math.floor(h/24)}d`;
 }
 
-function TarjetaInc({ inc, sel, onClick }: { inc: Incidencia; sel: boolean; onClick: () => void }) {
+function TarjetaInc({ inc, sel, onClick, distancia }: { inc: Incidencia; sel: boolean; onClick: () => void; distancia?: number }) {
   const activa = inc.estado !== 'resuelta' && inc.estado !== 'descartada';
   const color  = COLOR_PRIORIDAD[inc.prioridad];
   return (
@@ -126,7 +127,7 @@ function TarjetaInc({ inc, sel, onClick }: { inc: Incidencia; sel: boolean; onCl
           style={activa ? { background:`${color}15`, color, border:`1px solid ${color}45` } : {}}>
           {inc.prioridad.charAt(0).toUpperCase() + inc.prioridad.slice(1)}
         </span>
-        <span className="km-tarjeta-t">{tiempoCorto(inc.ultimo_reporte)}</span>
+        <span className="km-tarjeta-t">{distancia !== undefined ? `${textoDistancia(distancia)} · ` : ''}{tiempoCorto(inc.ultimo_reporte)}</span>
       </div>
       {inc.descripcion && <p className="km-tarjeta-desc">{inc.descripcion}</p>}
       <div className="km-tarjeta-pie">
@@ -140,15 +141,51 @@ function TarjetaInc({ inc, sel, onClick }: { inc: Incidencia; sel: boolean; onCl
   );
 }
 
+// ─── Cerca de mí ──────────────────────────────────────────────────────────────
+interface Cerca {
+  ubicacion: Punto | null;
+  radioKm: number;
+  setRadioKm: (km: number) => void;
+  buscando: boolean;
+  error: string | null;
+  localizar: () => void;
+  quitar: () => void;
+}
+
+function CercaDeMi({ cerca, total }: { cerca: Cerca; total: number }) {
+  return (
+    <div className="km-seccion">
+      <p className="km-label">Riesgos cerca de mí</p>
+      {!cerca.ubicacion ? (
+        <button className="km-btn-reportar" onClick={cerca.localizar} disabled={cerca.buscando} style={{ width: '100%', justifyContent: 'center' }}>
+          {cerca.buscando ? 'Buscando tu ubicación…' : '📍 Usar mi ubicación'}
+        </button>
+      ) : (
+        <>
+          <select className="km-select" value={cerca.radioKm} onChange={e => cerca.setRadioKm(Number(e.target.value))} aria-label="Radio de búsqueda">
+            {[1, 2, 5, 10].map(km => <option key={km} value={km}>Dentro de {km} km</option>)}
+          </select>
+          <p className="km-empty" style={{ margin: '6px 0' }}>
+            {total === 0 ? 'No hay riesgos reportados cerca de ti.' : `${total} riesgo${total !== 1 ? 's' : ''} cerca de ti, del más cercano al más lejano.`}
+          </p>
+          <button className="km-link" onClick={cerca.quitar}>Ver todo el mapa</button>
+        </>
+      )}
+      {cerca.error && <div className="km-error">{cerca.error}</div>}
+    </div>
+  );
+}
+
 // ─── Panel ────────────────────────────────────────────────────────────────────
 
-function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, sel, onSel, abierto, onToggle }:
+function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, sel, onSel, abierto, onToggle, cerca, distancias }:
   {
     incidencias: Incidencia[]; cargando: boolean; error: string|null;
     filtros: ReturnType<typeof useIncidencias>['filtros'];
     setFiltros: ReturnType<typeof useIncidencias>['setFiltros'];
     recargar: () => void; sel: Incidencia|null; onSel: (i: Incidencia|null) => void;
     abierto: boolean; onToggle: () => void;
+    cerca: Cerca; distancias: Map<string, number>;
   }) {
 
   const activas   = incidencias.filter(i => i.estado !== 'resuelta' && i.estado !== 'descartada');
@@ -164,6 +201,7 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
       </button>
 
       <div className={`km-panel-body ${abierto ? '' : 'km-panel-body-hidden'}`}>
+        <CercaDeMi cerca={cerca} total={incidencias.length} />
         <Leyenda />
         <Filtros filtros={filtros} setFiltros={setFiltros} />
 
@@ -185,11 +223,11 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
           {!cargando && !error && incidencias.length === 0 && <p className="km-empty">Sin incidencias con los filtros actuales.</p>}
 
           <div className="km-lista">
-            {activas.map(i => <TarjetaInc key={i.id} inc={i} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
+            {activas.map(i => <TarjetaInc key={i.id} inc={i} distancia={distancias.get(i.id)} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
             {!filtros.soloActivas && inactivas.length > 0 && (
               <>
                 <p className="km-sep-label">Resueltas / descartadas</p>
-                {inactivas.map(i => <TarjetaInc key={i.id} inc={i} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
+                {inactivas.map(i => <TarjetaInc key={i.id} inc={i} distancia={distancias.get(i.id)} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
               </>
             )}
           </div>
@@ -203,8 +241,37 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
 
 export default function Mapa() {
   const navigate = useNavigate();
-  const { incidencias, cargando, error, filtros, setFiltros, recargar } = useIncidencias();
+  const { incidencias: todas, cargando, error, filtros, setFiltros, recargar } = useIncidencias();
   const [sel,    setSel]    = useState<Incidencia|null>(null);
+  const [ubicacion, setUbicacion] = useState<Punto | null>(null);
+  const [radioKm,   setRadioKm]   = useState(2);
+  const [buscando,  setBuscando]  = useState(false);
+  const [errorUbic, setErrorUbic] = useState<string | null>(null);
+
+  function localizar() {
+    if (!navigator.geolocation) { setErrorUbic('Tu navegador no permite obtener la ubicación.'); return; }
+    setBuscando(true);
+    setErrorUbic(null);
+    navigator.geolocation.getCurrentPosition(
+      pos => { setUbicacion({ lat: pos.coords.latitude, lon: pos.coords.longitude }); setBuscando(false); },
+      () => { setErrorUbic('No pudimos obtener tu ubicación. Revisa el permiso del navegador.'); setBuscando(false); },
+      { enableHighAccuracy: true, timeout: 10_000 },
+    );
+  }
+
+  // Con ubicación: solo lo que está dentro del radio, del más cercano al más lejano.
+  const { incidencias, distancias } = useMemo(() => {
+    const d = new Map<string, number>();
+    if (!ubicacion) return { incidencias: todas, distancias: d };
+    for (const i of todas) d.set(i.id, distanciaM(ubicacion, i));
+    const cercanas = todas.filter(i => d.get(i.id)! <= radioKm * 1000).sort((a, b) => d.get(a.id)! - d.get(b.id)!);
+    return { incidencias: cercanas, distancias: d };
+  }, [todas, ubicacion, radioKm]);
+
+  const cerca: Cerca = {
+    ubicacion, radioKm, setRadioKm, buscando, error: errorUbic, localizar,
+    quitar: () => { setUbicacion(null); setErrorUbic(null); },
+  };
   const [abierto, setAbierto] = useState(true);
 
   return (
@@ -215,9 +282,10 @@ export default function Mapa() {
           incidencias={incidencias} cargando={cargando} error={error}
           filtros={filtros} setFiltros={setFiltros} recargar={recargar}
           sel={sel} onSel={setSel} abierto={abierto} onToggle={() => setAbierto(p => !p)}
+          cerca={cerca} distancias={distancias}
         />
         <div className="km-mapa-area">
-          <MapaIncidencias incidencias={incidencias} cargando={cargando} seleccionada={sel} onSeleccionar={setSel} />
+          <MapaIncidencias incidencias={incidencias} cargando={cargando} seleccionada={sel} onSeleccionar={setSel} ubicacionUsuario={ubicacion} />
         </div>
       </div>
     </div>

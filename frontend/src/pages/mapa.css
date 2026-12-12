@@ -189,3 +189,6 @@
   .km-header     { padding: 9px 14px; }
   .km-link-admin { display: none; }
 }
+
+/* Radio de "riesgos cerca de mí" */
+.km-select { width: 100%; padding: 7px 10px; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 12.5px; font-family: inherit; color: #475569; background: #fff; }

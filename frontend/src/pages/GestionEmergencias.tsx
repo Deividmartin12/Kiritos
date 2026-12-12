@@ -2,11 +2,17 @@
  * GestionEmergencias.tsx — Pantalla 3 (ruta /operador)
  * RF08: visualizar reportes · RF09: detalles, foto, ubicación, clasificación
  * RF10: modificar prioridad · RF11: actualizar estado
+ * Vista de lista y vista de mapa sobre las mismas incidencias (GET /admin/incidencias).
  */
-import { useState } from 'react';
-import { MOCK_INCIDENCIAS } from '../features/incidencias/useIncidencias';
+import { useEffect, useState } from 'react';
+import { useAuth } from '../features/auth/contextoAuth';
+import { useIncidencias } from '../features/incidencias/useIncidencias';
+import MapaIncidencias from '../features/mapa/MapaIncidencias';
+import MiniMapa from '../features/mapa/MiniMapa';
+import { hayApi, hayCognito } from '../config';
+import { api } from '../services/api';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
-import type { EstadoIncidencia, Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
+import type { EstadoIncidencia, Incidencia, PrioridadNivel, Reporte, TipoIncidencia } from '../types';
 import './gestion.css';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -38,15 +44,34 @@ const PRIORIDADES_POSIBLES: { valor: PrioridadNivel; label: string }[] = [
 
 function ModalDetalle({
   inc, onCerrar, onGuardar,
-}: { inc: Incidencia; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => void }) {
+}: { inc: Incidencia; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => Promise<void> }) {
   const [prioridad, setPrioridad] = useState<PrioridadNivel>(inc.prioridad);
   const [estado,    setEstado]    = useState<EstadoIncidencia>(inc.estado);
   const [guardado,  setGuardado]  = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
+  const [reportes,  setReportes]  = useState<Reporte[]>([]);
 
-  function handleGuardar() {
-    onGuardar(inc.id, prioridad, estado);
-    setGuardado(true);
-    setTimeout(() => setGuardado(false), 1800);
+  // Reportes individuales de la incidencia (descripción y resumen de la IA).
+  useEffect(() => {
+    if (!hayApi) return;
+    let activo = true;
+    api.detalleAdmin(inc.id).then(d => { if (activo) setReportes(d.reportes); }).catch(() => {});
+    return () => { activo = false; };
+  }, [inc.id]);
+
+  async function handleGuardar() {
+    setGuardando(true);
+    setErrorGuardar(null);
+    try {
+      await onGuardar(inc.id, prioridad, estado);
+      setGuardado(true);
+      setTimeout(() => setGuardado(false), 1800);
+    } catch (e) {
+      setErrorGuardar(e instanceof Error ? e.message : 'No se pudo guardar.');
+    } finally {
+      setGuardando(false);
+    }
   }
 
   const colorP = COLOR_PRIORIDAD[prioridad];
@@ -72,6 +97,19 @@ function ModalDetalle({
             <div className="ge-bloque">
               <p className="ge-bloque-label">Descripción</p>
               <p className="ge-bloque-texto">{inc.descripcion}</p>
+            </div>
+          )}
+
+          {/* Reportes individuales (de la API) */}
+          {reportes.length > 0 && (
+            <div className="ge-bloque">
+              <p className="ge-bloque-label">Reportes ({reportes.length})</p>
+              {reportes.map(r => (
+                <p key={r.id} className="ge-bloque-texto">
+                  {r.descripcion || r.clasificacion.resumen || 'Sin descripción'}
+                  {r.foto_key ? ' 📷' : ''}
+                </p>
+              ))}
             </div>
           )}
 
@@ -123,8 +161,9 @@ function ModalDetalle({
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
               </svg>
               <span>Lat {inc.lat.toFixed(5)}, Lon {inc.lon.toFixed(5)}</span>
-              <a className="ge-link-mapa" href={`https://www.openstreetmap.org/?mlat=${inc.lat}&mlon=${inc.lon}&zoom=16`} target="_blank" rel="noreferrer">Ver en mapa ↗</a>
+
             </div>
+            <MiniMapa lat={inc.lat} lon={inc.lon} color={colorP} />
           </div>
 
           {/* Foto placeholder */}
@@ -166,9 +205,10 @@ function ModalDetalle({
         {/* Pie del modal */}
         <div className="ge-modal-pie">
           <button className="ge-btn-cancelar" onClick={onCerrar}>Cancelar</button>
-          <button className="ge-btn-guardar" onClick={handleGuardar}
+          {errorGuardar && <span role="alert" style={{ color: '#dc2626', marginRight: 'auto' }}>{errorGuardar}</span>}
+          <button className="ge-btn-guardar" onClick={handleGuardar} disabled={guardando}
             style={{ background: guardado ? '#16a34a' : undefined }}>
-            {guardado ? '✓ Guardado' : 'Guardar cambios'}
+            {guardado ? '✓ Guardado' : guardando ? 'Guardando…' : 'Guardar cambios'}
           </button>
         </div>
       </div>
@@ -210,15 +250,19 @@ function FilaIncidencia({ inc, onDetalle }: { inc: Incidencia; onDetalle: () => 
 // ─── Página ───────────────────────────────────────────────────────────────────
 
 export default function GestionEmergencias() {
-  const [datos,    setDatos]    = useState<Incidencia[]>(MOCK_INCIDENCIAS);
+  const { todas: datos, setTodas: setDatos, cargando, error, recargar } = useIncidencias('admin');
+  const { sesion, cerrarSesion } = useAuth();
+  const [vista,    setVista]    = useState<'lista' | 'mapa'>('lista');
   const [detalle,  setDetalle]  = useState<Incidencia | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [filTipo,  setFilTipo]  = useState<string>('todos');
   const [filEst,   setFilEst]   = useState<string>('activas');
 
-  function guardar(id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) {
-    setDatos(prev => prev.map(i => i.id === id ? { ...i, prioridad, estado } : i));
-    if (detalle?.id === id) setDetalle(d => d ? { ...d, prioridad, estado } : d);
+  async function guardar(id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) {
+    // Con API, el servidor es la fuente de verdad: se muestra lo que devolvió.
+    const cambios = hayApi ? await api.actualizarIncidencia(id, { prioridad, estado }) : { prioridad, estado };
+    setDatos(prev => prev.map(i => i.id === id ? { ...i, ...cambios } : i));
+    setDetalle(d => d && d.id === id ? { ...d, ...cambios } : d);
   }
 
   const filtradas = datos.filter(i => {
@@ -249,8 +293,14 @@ export default function GestionEmergencias() {
           </div>
         </div>
         <div className="ge-header-nav">
-          <a href="/" className="ge-nav-link">← Mapa</a>
-          <a href="/admin" className="ge-nav-link">Dashboard</a>
+          {(!hayCognito || sesion?.rol === 'gerente') && (
+            <a href="/municipalidad/gerente" className="ge-nav-link">Dashboard</a>
+          )}
+          {hayCognito && sesion && (
+            <button className="ge-nav-link" onClick={() => void cerrarSesion()} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              Salir
+            </button>
+          )}
         </div>
       </header>
 
@@ -267,36 +317,49 @@ export default function GestionEmergencias() {
           <option value="todos">Todos los estados</option>
           {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
         </select>
+        <div className="ge-select-grupo" role="group" aria-label="Vista">
+          <button className={`ge-sel-btn ${vista === 'lista' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('lista')}>Lista</button>
+          <button className={`ge-sel-btn ${vista === 'mapa' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('mapa')}>Mapa</button>
+        </div>
+        <button className="ge-select-sm" onClick={() => void recargar()} disabled={cargando}>↻ Actualizar</button>
         <span className="ge-conteo">{filtradas.length} incidencia{filtradas.length !== 1 ? 's' : ''}</span>
       </div>
 
-      {/* Tabla */}
-      <div className="ge-tabla-wrapper">
-        <table className="ge-tabla">
-          <thead>
-            <tr>
-              <th className="ge-th">Tipo</th>
-              <th className="ge-th">Prioridad</th>
-              <th className="ge-th">Estado</th>
-              <th className="ge-th ge-th-desc">Descripción</th>
-              <th className="ge-th">Personas</th>
-              <th className="ge-th">Reportes</th>
-              <th className="ge-th">Foto</th>
-              <th className="ge-th">Actualización</th>
-              <th className="ge-th">Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtradas.map(i => (
-              <FilaIncidencia key={i.id} inc={i} onDetalle={() => setDetalle(i)} />
-            ))}
-          </tbody>
-        </table>
-        {filtradas.length === 0 && <p className="ge-empty">Sin resultados para los filtros actuales.</p>}
-      </div>
+      {error && <p role="alert" className="ge-empty" style={{ color: '#dc2626' }}>{error}</p>}
+      {cargando && !error && <p className="ge-empty">Cargando incidencias…</p>}
+      {vista === 'mapa' ? (
+        <div className="ge-mapa-area">
+          <MapaIncidencias incidencias={filtradas} cargando={cargando} seleccionada={detalle}
+            onSeleccionar={inc => { if (inc) setDetalle(inc); }} />
+        </div>
+      ) : (
+        <div className="ge-tabla-wrapper">
+          <table className="ge-tabla">
+            <thead>
+              <tr>
+                <th className="ge-th">Tipo</th>
+                <th className="ge-th">Prioridad</th>
+                <th className="ge-th">Estado</th>
+                <th className="ge-th ge-th-desc">Descripción</th>
+                <th className="ge-th">Personas</th>
+                <th className="ge-th">Reportes</th>
+                <th className="ge-th">Foto</th>
+                <th className="ge-th">Actualización</th>
+                <th className="ge-th">Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtradas.map(i => (
+                <FilaIncidencia key={i.id} inc={i} onDetalle={() => setDetalle(i)} />
+              ))}
+            </tbody>
+          </table>
+          {!cargando && filtradas.length === 0 && <p className="ge-empty">Sin resultados para los filtros actuales.</p>}
+        </div>
+      )}
 
       {/* Modal */}
-      {detalle && <ModalDetalle inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
+      {detalle && <ModalDetalle key={detalle.id} inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
     </div>
   );
 }
