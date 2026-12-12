@@ -8,6 +8,7 @@
  *   /municipalidad/login       → Acceso del personal
  *   /municipalidad/operador    → Gestión: lista y mapa            (operador y gerente)
  *   /municipalidad/gerente     → Dashboard de toda la gestión     (solo gerente)
+ *   /municipalidad/gerente/operadores → Alta, edición y baja de operadores (solo gerente)
  */
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AuthProvider       from './features/auth/AuthProvider';
@@ -18,6 +19,7 @@ import RedirigirPanel from './features/auth/RedirigirPanel';
 import Login              from './pages/Login';
 import GestionEmergencias from './pages/GestionEmergencias';
 import Dashboard          from './pages/Dashboard';
+import GestionOperadores  from './pages/GestionOperadores';
 
 export default function App() {
   return (
@@ -30,6 +32,7 @@ export default function App() {
           <Route path="/municipalidad/login"    element={<Login />} />
           <Route path="/municipalidad/operador" element={<RutaProtegida roles={['operador', 'gerente']}><GestionEmergencias /></RutaProtegida>} />
           <Route path="/municipalidad/gerente"  element={<RutaProtegida roles={['gerente']}><Dashboard /></RutaProtegida>} />
+          <Route path="/municipalidad/gerente/operadores" element={<RutaProtegida roles={['gerente']}><GestionOperadores /></RutaProtegida>} />
           {/* Rutas antiguas */}
           <Route path="/operador" element={<Navigate to="/municipalidad" replace />} />
           <Route path="/admin"    element={<Navigate to="/municipalidad" replace />} />

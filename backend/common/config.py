@@ -14,4 +14,9 @@ def tabla_reportes() -> str:
     return os.environ.get("TABLA_REPORTES", "Reportes")
 
 
+def user_pool_id() -> str:
+    """Pool de Cognito del personal (lo define la infraestructura)."""
+    return os.environ["USER_POOL_ID"]
+
+
 # TODO: bucket de fotos, modelo de clasificacion, etc., cuando los use una Lambda.

@@ -108,3 +108,18 @@ aws cognito-idp admin-add-user-to-group --user-pool-id $POOL --username persona@
 ```
 
 Cognito envía una clave temporal al correo. En `/municipalidad/login` la persona entra con ella, elige su clave, registra la app autenticadora con la clave que se muestra y desde entonces entra con clave y código. Una cuenta sin grupo `operador` o `gerente` se rechaza.
+
+### Gestión de operadores (solo gerente)
+
+El gerente crea, edita, deshabilita y elimina operadores en `/municipalidad/gerente/operadores` (enlace "Operadores" en su dashboard). Las cuentas viven en Cognito, grupo `operador`:
+
+- **Crear:** Cognito envía al correo una clave temporal. Si no llega, "Reenviar invitación".
+- **Deshabilitar:** la persona no puede entrar y se cierran sus sesiones abiertas. Se puede volver a habilitar.
+- **Eliminar:** borra la cuenta, sin vuelta atrás.
+- Solo se pueden gestionar operadores. Un gerente no puede tocar a otro gerente, y los gerentes se crean desde la consola o la CLI de Cognito.
+
+Rutas de la API: `GET/POST /gerente/operadores`, `GET/PATCH/DELETE /gerente/operadores/{correo}` y `POST /gerente/operadores/{correo}/reenviar-invitacion`. La API verifica en cada una que quien llama sea gerente.
+
+Cuando se despliegue la Lambda de la API, necesita la variable `USER_POOL_ID` y estos permisos de IAM sobre el pool: `cognito-idp:ListUsersInGroup`, `AdminCreateUser`, `AdminGetUser`, `AdminAddUserToGroup`, `AdminListGroupsForUser`, `AdminUpdateUserAttributes`, `AdminEnableUser`, `AdminDisableUser`, `AdminUserGlobalSignOut` y `AdminDeleteUser`.
+
+Con el servidor local (`dev_server.py`) esta pantalla funciona con un Cognito simulado y dos operadores de ejemplo; no toca tu Cognito real.

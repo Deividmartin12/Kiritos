@@ -78,3 +78,13 @@ export interface UbicacionChat {
   lng:      number;
   etiqueta?: string;
 }
+
+// ─── Operador (cuenta del personal, vive en Cognito) ─────────────────────────
+export interface Operador {
+  correo:     string;
+  nombre:     string | null;
+  habilitado: boolean;
+  /** FORCE_CHANGE_PASSWORD = invitado, aún no ha entrado; CONFIRMED = activo. */
+  estado:     string;
+  creado:     string;
+}
