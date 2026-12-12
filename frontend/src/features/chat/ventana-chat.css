@@ -1196,3 +1196,13 @@
 .burbuja-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
 .burbuja-exito { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
 .burbuja-resumen .burbuja-texto, .burbuja-exito .burbuja-texto, .burbuja-error .burbuja-texto { white-space: pre-line; }
+.chat-opcion-principal { background: #2563eb; color: #fff; }
+.chat-opcion-secundaria { border-color: #cbd5e1; color: #475569; font-size: 0.8rem; }
+.chat-opcion-secundaria:hover, .chat-opcion-secundaria:focus-visible { background: #475569; color: #fff; }
+.chat-opciones-error { margin: 4px 0 0; font-size: 0.8rem; color: #b91c1c; }
+
+/* ── Ubicación obligatoria antes del chat ────────────────────────────────── */
+.su-panel-obligatorio {
+  flex: 1; max-height: none; border-radius: 0; box-shadow: none; animation: none; overflow-y: auto;
+}
+.su-resultado-btn { text-align: left; }

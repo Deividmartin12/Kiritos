@@ -174,6 +174,8 @@ export interface ChatApi {
   /** Solo modo conectado */
   conexion?: 'conectando' | 'conectado' | 'reconectando' | 'cerrado';
   elegirOpcion?: (valor: string, etiqueta: string) => void;
+  /** Solo modo conectado: false hasta que se fija la ubicación (la pantalla la pide primero). */
+  ubicacionLista?: boolean;
 }
 export interface UseChatEntrada extends UseChatOpciones {
   /** Abre la conexión (modo conectado) solo cuando el chat se muestra. */

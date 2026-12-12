@@ -152,6 +152,17 @@ def _decision(
     return None
 
 
+def _afina_direccion(
+    c: Conversacion, mensaje: TipoMensajeCliente, interpretacion: Interpretacion | None
+) -> bool:
+    """Texto con una calle o esquina, escrito despues de dar la ubicacion (foto o confirmacion)."""
+    if not (isinstance(mensaje, TextoCliente) and interpretacion and interpretacion.direccion):
+        return False
+    if c.paso not in ("foto", "confirmacion") or hay_conflicto_sin_resolver(c):
+        return False
+    return interpretacion.intencion not in ("cancelar", "omitir", "confirmar", "si", "no")
+
+
 def _procesar_foto(
     c: Conversacion, mensaje: TipoMensajeCliente, extras: _Extras, ahora: datetime
 ) -> tuple[Conversacion, list[MensajeServidor]] | None:
@@ -216,6 +227,13 @@ def _procesar(
             c = aplicar_direccion(c, interpretacion.direccion, ahora)
             return c, [respuestas.direccion_anotada(), respuestas.ubicacion_obligatoria()]
         return c, [respuestas.ubicacion_obligatoria()]
+    if _afina_direccion(c, mensaje, interpretacion):
+        # Con la ubicacion ya dada, una calle o esquina escrita afina el punto del incidente
+        # (la persona puede vivir en un lugar y el problema estar en la esquina).
+        c = aplicar_direccion(c, interpretacion.direccion, ahora)
+        if c.paso == "confirmacion" and c.direccion_estado == "pendiente":
+            return c, []  # El handler geocodifica y luego responde con lo que siga
+        return c, [respuestas.para_paso(c)]
     if c.paso == "cercanos" and c.cercanas_estado == "preguntada":
         decision = _decision(mensaje, interpretacion, ("si", "no"))
         if decision:
@@ -398,6 +416,8 @@ def _atender_mensaje(
         if necesita_geocodificar(nueva):
             nueva, aviso = _ubicar_direccion(deps, nueva, ahora, ubicadas)
             salida = [aviso, *salida]
+            if nueva.paso == "confirmacion" and nueva.direccion_estado == "descartada":
+                salida.append(respuestas.para_paso(nueva))  # Sigue en el resumen: se repite
         antes = (nueva.paso, nueva.cercanas_estado)
         if nueva.paso == "clasificando" and nueva.clasificacion is None:
             if extras.clasificacion is None:  # Una sola vez, aunque se reintente el guardado

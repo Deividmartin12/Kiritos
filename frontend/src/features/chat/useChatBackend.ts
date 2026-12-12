@@ -41,6 +41,11 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
   const [mensajes, setMensajes] = useState<MensajeChat[]>([]);
   const [esperando, setEsperando] = useState(false);
   const [conexion, setConexion] = useState<EstadoConexion>('cerrado');
+  // El chat necesita la ubicación antes de la primera palabra: hasta entonces no se muestra lo
+  // que diga el servidor (su saludo y su pregunta de ubicación) y la pantalla pide el punto.
+  const [ubicacionLista, setUbicacionLista] = useState(false);
+  const listaRef = useRef(false);
+  const ubicacionPendiente = useRef<{ lat: number; lon: number; origen: 'gps' | 'mapa' } | null>(null);
   const socketRef = useRef<ChatSocket | null>(null);
   const pasoRef = useRef('inicio');
   const urlFotoRef = useRef<{ ok: (u: UrlSubida & { foto_key: string }) => void; fallo: (e: Error) => void } | null>(null);
@@ -62,6 +67,7 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
       setEsperando(false);
       return;
     }
+    if (!listaRef.current && m.tipo !== 'error') return;
     setEsperando(false);
     let msg: MensajeChat;
     switch (m.tipo) {
@@ -71,7 +77,7 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
         break;
       case 'pedir_ubicacion':
         pasoRef.current = 'ubicacion';
-        msg = nuevo('kiritos', { texto: m.texto, pideUbicacion: true });
+        msg = nuevo('kiritos', { texto: m.texto, pideUbicacion: true, permiteMapa: m.permite_mapa });
         break;
       case 'resumen':
         pasoRef.current = 'confirmacion';
@@ -107,6 +113,13 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
     socketRef.current?.cerrar();
     socketRef.current = null;
   }, []);
+
+  useEffect(() => {
+    if (conexion !== 'conectado' || !ubicacionPendiente.current) return;
+    const punto = ubicacionPendiente.current;
+    ubicacionPendiente.current = null;
+    socketRef.current?.enviar({ tipo: 'ubicacion', ...punto });
+  }, [conexion]);
 
   const enviarAlServidor = useCallback((m: MensajeCliente): boolean => {
     const ok = socketRef.current?.enviar(m) ?? false;
@@ -146,9 +159,15 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
     setEsperando(true);
     void (async () => {
       if (ubic) {
-        const origen: 'gps' | 'mapa' = ubic.fuente === 'gps' ? 'gps' : 'mapa';
-        if (!enviarAlServidor({ tipo: 'ubicacion', lat: ubic.lat, lon: ubic.lng, origen })) return;
+        const punto = { lat: ubic.lat, lon: ubic.lng, origen: ubic.fuente === 'gps' ? 'gps' as const : 'mapa' as const };
+        listaRef.current = true;
+        setUbicacionLista(true);
         cbUbicacion.current?.(ubic);
+        if (socketRef.current?.abierto) {
+          enviarAlServidor({ tipo: 'ubicacion', ...punto });
+        } else {
+          ubicacionPendiente.current = punto; // se envía en cuanto la conexión abra
+        }
       }
       if (texto && !enviarAlServidor({ tipo: 'texto', texto })) return;
       if (p.fotoUrl) {
@@ -173,5 +192,5 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
     enviarAlServidor({ tipo: 'accion', valor });
   }, [agregar, enviarAlServidor]);
 
-  return { mensajes, esperando, enviarMensaje, conexion, elegirOpcion };
+  return { mensajes, esperando, enviarMensaje, conexion, elegirOpcion, ubicacionLista };
 }

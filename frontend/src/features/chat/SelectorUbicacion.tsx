@@ -4,13 +4,12 @@
  *   2. Búsqueda de dirección (Nominatim, solo modo simulado)
  *   3. Marcar en el mapa (callback al componente padre)
  *
- * Solo para modo simulado. En producción las direcciones viajan
+ * Con VITE_WS_URL se usa como paso obligatorio antes del chat (`obligatorio`). Antes: solo modo simulado. En producción las direcciones viajan
  * como texto y la Lambda geocodifica con Amazon Location Service.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UbicacionChat } from '../../types';
-import { direccionDesdeCoordenadas, coordenadasDesdeDireccion } from '../../services/geocodificacion';
-import { config } from '../../config';
+import { direccionDesdeCoordenadas, buscarDirecciones } from '../../services/geocodificacion';
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -29,6 +28,8 @@ interface SelectorUbicacionProps {
   onCancelar: () => void;
   /** Activa el modo "marcar en el mapa" en el mapa principal */
   onActivarMarcadoMapa?: () => void;
+  /** Paso previo a la conversación: sin botón de cerrar y ocupa todo el espacio. */
+  obligatorio?: boolean;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -71,6 +72,7 @@ export default function SelectorUbicacion({
   onConfirmar,
   onCancelar,
   onActivarMarcadoMapa,
+  obligatorio,
 }: SelectorUbicacionProps) {
   const [modo, setModo] = useState<ModoUbicacion>('gps');
   const [gps,  setGps]  = useState<EstadoGPS>({ tipo: 'inactivo' });
@@ -109,10 +111,10 @@ export default function SelectorUbicacion({
         const lng = pos.coords.longitude;
         const precision = Math.round(pos.coords.accuracy);
 
-        setGps({ tipo: 'obtenido', lat, lng, precision, geocodificando: !config.wsUrl });
+        setGps({ tipo: 'obtenido', lat, lng, precision, geocodificando: true });
 
         // En modo simulado intentar obtener etiqueta
-        if (!config.wsUrl) {
+        {
           const etiqueta = await direccionDesdeCoordenadas(lat, lng);
           setGps(prev =>
             prev.tipo === 'obtenido' ? { ...prev, etiqueta, geocodificando: false } : prev,
@@ -150,9 +152,10 @@ export default function SelectorUbicacion({
       setBuscando(true);
       setErrorBusqueda(null);
       try {
-        const r = await coordenadasDesdeDireccion(textoBusqueda.trim(), sesgoBusqueda);
-        if (r) {
-          setResultados([{ lat: r.lat, lng: r.lng, etiqueta: r.etiqueta ?? textoBusqueda.trim() }]);
+        const sesgo = sesgoBusqueda ?? (gps.tipo === 'obtenido' ? { lat: gps.lat, lng: gps.lng } : undefined);
+        const r = await buscarDirecciones(textoBusqueda.trim(), sesgo);
+        if (r.length > 0) {
+          setResultados(r);
         } else {
           setResultados([]);
           setErrorBusqueda('No se encontró esa dirección. Intenta con más detalle o agrega el nombre del distrito.');
@@ -197,10 +200,11 @@ export default function SelectorUbicacion({
 
   // ─── Render ───────────────────────────────────────────────────
   return (
-    <div className="su-panel" role="dialog" aria-modal="true" aria-label="Seleccionar ubicación">
+    <div className={`su-panel${obligatorio ? ' su-panel-obligatorio' : ''}`} role="dialog" aria-modal="true" aria-label="Seleccionar ubicación">
       {/* Encabezado */}
       <div className="su-header">
-        <span className="su-titulo">¿Dónde ocurre la emergencia?</span>
+        <span className="su-titulo">{obligatorio ? 'Antes de empezar: ¿dónde estás?' : '¿Dónde ocurre la emergencia?'}</span>
+        {!obligatorio && (
         <button
           type="button"
           className="su-btn-cerrar"
@@ -211,6 +215,7 @@ export default function SelectorUbicacion({
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
         </button>
+        )}
       </div>
 
       {/* Pestañas */}
@@ -317,13 +322,6 @@ export default function SelectorUbicacion({
         {/* ── Búsqueda ────────────────────────────────────────── */}
         {modo === 'busqueda' && (
           <div className="su-seccion">
-            {config.wsUrl && (
-              <p className="su-nota-ws">
-                En modo conectado, escribe la dirección directamente en el chat y el asistente la procesará.
-              </p>
-            )}
-            {!config.wsUrl && (
-              <>
                 <div className="su-busqueda-campo">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -331,7 +329,7 @@ export default function SelectorUbicacion({
                   <input
                     type="text"
                     className="su-input"
-                    placeholder="Ej: Av. Abancay 123, Lima · Hospital María · Jr. Lampa"
+                    placeholder="Calle y número, ej. Av. Grau 450, distrito"
                     value={textoBusqueda}
                     onChange={e => setTextoBusqueda(e.target.value)}
                     autoFocus
@@ -367,8 +365,6 @@ export default function SelectorUbicacion({
                     ))}
                   </ul>
                 )}
-              </>
-            )}
           </div>
         )}
 

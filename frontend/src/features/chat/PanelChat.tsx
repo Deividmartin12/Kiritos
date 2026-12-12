@@ -139,7 +139,7 @@ export default function PanelChat({
   }, [controlado, abiertoExt]);
 
   // ── Chat state ────────────────────────────────────────────────
-  const { mensajes, esperando, enviarMensaje, conexion, elegirOpcion } = useChat({ onUbicacionCompartida, activo: abierto });
+  const { mensajes, esperando, enviarMensaje, conexion, elegirOpcion, ubicacionLista } = useChat({ onUbicacionCompartida, activo: abierto });
 
   const etiquetaEstado =
     conexion === 'conectando' ? 'Conectando…'
@@ -349,6 +349,7 @@ export default function PanelChat({
               esperando={esperando}
               onEnviarMensaje={enviarMensaje}
               onElegirOpcion={elegirOpcion}
+              ubicacionLista={ubicacionLista}
               onActivarMarcadoMapa={onActivarMarcadoMapa}
               inputRef={inputRef}
             />

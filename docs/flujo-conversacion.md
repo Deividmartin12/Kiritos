@@ -5,8 +5,8 @@ Principio: la **descripción es obligatoria** y la **foto es opcional**. Nunca p
 | Paso | El bot hace | Si falta o falla |
 |---|---|---|
 | 1. `inicio` | Saluda y pide describir qué ocurre | Si el texto no se entiende, repite la pregunta |
-| 2. `ubicacion` | Pide compartir la ubicación (GPS) o escribir una dirección | Sin GPS, geocodifica la dirección con Location Service o pide marcar un punto en el mapa |
-| 3. `foto` | "Si puedes hacerlo sin riesgo, una foto ayuda a atender más rápido". Botón **Omitir** | Omitir es válido: el reporte sigue sin foto |
+| 2. `ubicacion` (en la web se pide **antes** de la conversación: el chat no se muestra hasta que hay ubicación por GPS, por búsqueda de calle y número, o marcada en el mapa; el servidor la recibe en `inicio` y responde "Recibí tu ubicación…") | Pide compartir la ubicación (GPS, un toque en el chat) o escribir una dirección. Marcar en el mapa es la última opción | Sin GPS, geocodifica la dirección con Location Service o pide marcar un punto en el mapa |
+| 3. `foto` | "Si puedes hacerlo sin riesgo, una foto ayuda a atender más rápido". Botón **Omitir** | Omitir es válido: el reporte sigue sin foto. Aquí y en `confirmacion` se puede escribir una calle o esquina: se geocodifica cerca de la ubicación y afina el punto (la ubicación de la persona queda como ancla). Si no se encuentra, se conserva la ubicación |
 | 4. `clasificando` | Llama a Bedrock con texto y, si existe, la foto | Si la respuesta es inválida, reintenta una vez y luego clasifica como `otro` con baja confianza |
 | 5. `cercanos` | Busca incidencias abiertas del mismo tipo cerca y recientes | Si hay, pregunta: "Hay N reportes cercanos. ¿Es la misma situación?" |
 | 6. `confirmacion` | Muestra un resumen y pide confirmar | Si hay `conflicto` entre foto y texto, pregunta qué es correcto |
