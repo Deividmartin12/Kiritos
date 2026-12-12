@@ -46,6 +46,10 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
   const [ubicacionLista, setUbicacionLista] = useState(false);
   const listaRef = useRef(false);
   const ubicacionPendiente = useRef<{ lat: number; lon: number; origen: 'gps' | 'mapa' } | null>(null);
+  // Última ubicación que dio la persona. Si el servidor empieza una conversación nueva (cancelar,
+  // reporte guardado, conversación vencida) y la vuelve a pedir, se le reenvía sin preguntar otra vez.
+  const ultimaUbicacion = useRef<{ lat: number; lon: number; origen: 'gps' | 'mapa' } | null>(null);
+  const reenviada = useRef(false);
   const socketRef = useRef<ChatSocket | null>(null);
   const pasoRef = useRef('inicio');
   const urlFotoRef = useRef<{ ok: (u: UrlSubida & { foto_key: string }) => void; fallo: (e: Error) => void } | null>(null);
@@ -68,6 +72,14 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
       return;
     }
     if (!listaRef.current && m.tipo !== 'error') return;
+    if (m.tipo === 'error' && m.codigo === 'ubicacion_invalida') ultimaUbicacion.current = null;
+    if (m.tipo === 'pedir_ubicacion' && ultimaUbicacion.current && !reenviada.current) {
+      // La ubicación ya se pidió antes del chat: se reenvía en silencio (una vez por pedido) y la
+      // persona puede seguir con su descripción o con la calle donde ocurre el problema.
+      reenviada.current = true;
+      if (socketRef.current?.enviar({ tipo: 'ubicacion', ...ultimaUbicacion.current })) return;
+    }
+    if (m.tipo !== 'pedir_ubicacion' && m.tipo !== 'error') reenviada.current = false;
     setEsperando(false);
     let msg: MensajeChat;
     switch (m.tipo) {
@@ -161,6 +173,8 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
       if (ubic) {
         const punto = { lat: ubic.lat, lon: ubic.lng, origen: ubic.fuente === 'gps' ? 'gps' as const : 'mapa' as const };
         listaRef.current = true;
+        ultimaUbicacion.current = punto;
+        reenviada.current = false;
         setUbicacionLista(true);
         cbUbicacion.current?.(ubic);
         if (socketRef.current?.abierto) {
