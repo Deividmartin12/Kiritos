@@ -4,7 +4,7 @@ from typing import Literal, get_origin
 
 import pytest
 
-from common.models import Clasificacion, Conexion, Conversacion, Incidencia, Reporte
+from common.models import Clasificacion, Conexion, Conversacion, Incidencia, Limite, Reporte
 from common.repositorios._dynamo import a_dynamo, ttl_desde
 from common.repositorios.esquemas import TABLAS, TTL_POR_TABLA
 
@@ -13,6 +13,7 @@ MODELO_DE_TABLA = {
     "Reportes": Reporte,
     "Conversaciones": Conversacion,
     "Conexiones": Conexion,
+    "Limites": Limite,
 }
 AHORA = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
 
@@ -57,7 +58,7 @@ def test_el_atributo_ttl_es_un_entero_en_el_modelo(tabla, atributo):
     assert MODELO_DE_TABLA[tabla].model_fields[atributo].annotation is int
 
 
-def test_se_crean_las_cuatro_tablas_con_sus_indices_y_ttl(dynamodb):
+def test_se_crean_todas_las_tablas_con_sus_indices_y_ttl(dynamodb):
     cliente = dynamodb.meta.client
     assert set(cliente.list_tables()["TableNames"]) == set(TABLAS)
     for nombre, definicion in TABLAS.items():

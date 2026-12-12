@@ -15,6 +15,10 @@ Paso = Literal[
     "inicio", "ubicacion", "foto", "clasificando", "cercanos", "confirmacion", "guardado"
 ]
 RolConexion = Literal["municipalidad"]
+# pendiente: falta geocodificarla. resuelta: afino el punto. descartada: no se pudo usar.
+EstadoDireccion = Literal["pendiente", "resuelta", "descartada"]
+# sin_cercanas: se busco y no hay. preguntada: se espera el si o no. misma / distinta: respondida.
+EstadoCercanas = Literal["sin_cercanas", "preguntada", "misma", "distinta"]
 
 
 class Clasificacion(BaseModel):
@@ -81,12 +85,30 @@ class Conversacion(BaseModel):
     tipo_identidad: TipoIdentidad
     paso: Paso
     descripcion: str | None = Field(default=None, max_length=1000)
+    # Punto del incidente. Es la ubicacion de la persona, o la direccion que la afino.
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
+    # Ubicacion de la persona (GPS o mapa): ancla para validar la direccion escrita.
+    lat_usuario: float | None = Field(default=None, ge=-90, le=90)
+    lon_usuario: float | None = Field(default=None, ge=-180, le=180)
+    # Direccion escrita por la persona (opcional, afina el punto).
+    direccion: str | None = Field(default=None, max_length=200)
+    direccion_estado: EstadoDireccion | None = None
     foto_key: str | None = None
+    # La persona decidio no enviar foto. Distingue "no se pregunto" de "se omitio".
+    foto_omitida: bool = False
     clasificacion: Clasificacion | None = None
     incidencia_cercana_id: str | None = None
+    # None = aun no se busco. `cercana_reportes` es el N de "Hay N reportes cercanos".
+    cercanas_estado: EstadoCercanas | None = None
+    cercana_reportes: int | None = Field(default=None, ge=1)
+    # La persona ya dijo si la foto o su texto es lo correcto cuando se contradicen.
+    conflicto_resuelto: bool = False
+    # Se fija al confirmar (paso `guardado`). Identifica el reporte aunque el guardado se repita.
+    reporte_id: str | None = None
     connection_id: str | None = None
+    # Mensajes recibidos en esta conversacion. Acota el uso del modelo (ver MAX_MENSAJES).
+    mensajes: int = Field(default=0, ge=0)
     actualizada: datetime
     ttl: int = Field(ge=0)
 
@@ -100,4 +122,14 @@ class Conexion(BaseModel):
     identidad: str
     rol: RolConexion
     conectada: datetime
+    ttl: int = Field(ge=0)
+
+
+class Limite(BaseModel):
+    """Contador del limite de tasa de una persona en una ventana de tiempo (solo uso interno)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    clave: str
+    cuenta: int = Field(ge=0)
     ttl: int = Field(ge=0)

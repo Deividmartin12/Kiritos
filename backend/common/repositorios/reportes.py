@@ -35,6 +35,12 @@ class RepositorioReportes:
                 raise ConflictoDeEscritura(f"El reporte {reporte.id} ya existe") from e
             raise
 
+    def obtener(self, incidencia_id: str, reporte_id: str) -> Reporte | None:
+        item = self._tabla.get_item(
+            Key={"incidencia_id": incidencia_id, "id": reporte_id}, ConsistentRead=True
+        ).get("Item")
+        return Reporte.model_validate(item) if item else None
+
     def listar_de_incidencia(self, incidencia_id: str) -> list[Reporte]:
         items = _consultar_todo(
             self._tabla,

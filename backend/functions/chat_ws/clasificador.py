@@ -1,11 +1,28 @@
 """Clasifica una incidencia a partir de una foto y una descripcion usando Bedrock (Converse API)."""
 import json
+import logging
 import os
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import ValidationError
 
 from common.models import Clasificacion
+from functions.chat_ws.prompts import neutralizar
+
+logger = logging.getLogger(__name__)
+
+# Sin foto no hay evidencia: el codigo limita la confianza aunque el modelo diga otra cosa.
+CONFIANZA_MAXIMA_SIN_FOTO = 0.7
+
+# Cuando el modelo no se puede usar. Confianza 0: el reporte queda para validacion humana.
+CLASIFICACION_DE_RESPALDO = Clasificacion(
+    tipo="otro",
+    severidad="baja",
+    confianza=0.0,
+    resumen="No se pudo clasificar automáticamente.",
+    conflicto=False,
+)
 
 PROMPT_SISTEMA = (
     "Eres un clasificador de incidencias urbanas para una municipalidad. "
@@ -71,7 +88,9 @@ def clasificar(
 
     texto = "Clasifica esta incidencia." + ("" if foto else " No hay foto.")
     if descripcion:
-        texto += f"\n<descripcion_ciudadano>\n{descripcion[:1000]}\n</descripcion_ciudadano>"
+        texto += (
+            f"\n<descripcion_ciudadano>\n{neutralizar(descripcion[:1000])}\n</descripcion_ciudadano>"
+        )
     contenido = [{"text": texto}]
     if foto is not None:
         contenido.insert(
@@ -91,6 +110,40 @@ def clasificar(
     )
     salida = resp["output"]["message"]["content"][0]["text"]
     try:
-        return Clasificacion.model_validate(_extraer_json(salida)), resp.get("usage", {})
+        clasificacion = Clasificacion.model_validate(_extraer_json(salida))
     except ValidationError as e:
         raise ClasificacionInvalida(f"Esquema invalido: {e.errors()}") from e
+    if foto is None:
+        # Reglas que no dependen del modelo (el texto de la persona podria intentar cambiarlas):
+        # sin foto la confianza tiene tope y no puede haber conflicto entre foto y texto.
+        clasificacion = clasificacion.model_copy(
+            update={
+                "confianza": min(clasificacion.confianza, CONFIANZA_MAXIMA_SIN_FOTO),
+                "conflicto": False,
+            }
+        )
+    return clasificacion, resp.get("usage", {})
+
+
+def clasificar_con_respaldo(
+    foto: bytes | None = None,
+    descripcion: str = "",
+    *,
+    modelo_id: str | None = None,
+    cliente=None,
+) -> tuple[Clasificacion, dict]:
+    """Como `clasificar`, pero un reporte nunca se pierde por un fallo del modelo.
+
+    Si la respuesta es invalida reintenta una vez. Si sigue invalida, o Bedrock falla (los
+    reintentos de errores transitorios los hace el cliente de boto3), devuelve la clasificacion de
+    respaldo. Los errores de programacion o de configuracion (ValueError, KeyError) no se ocultan.
+    """
+    for _ in range(2):
+        try:
+            return clasificar(foto, descripcion, modelo_id=modelo_id, cliente=cliente)
+        except ClasificacionInvalida:
+            logger.error("Respuesta de clasificacion invalida")
+        except (ClientError, BotoCoreError) as e:
+            logger.error("Fallo al clasificar con Bedrock: %s", type(e).__name__)
+            break  # No se reintenta: lo transitorio ya lo reintento el cliente
+    return CLASIFICACION_DE_RESPALDO, {}

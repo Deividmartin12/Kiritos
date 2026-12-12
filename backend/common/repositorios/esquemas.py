@@ -90,16 +90,25 @@ TABLA_CONEXIONES = {
     "BillingMode": "PAY_PER_REQUEST",
 }
 
+# Contadores del limite de tasa por persona. Un registro por persona y ventana de tiempo; el TTL
+# los borra solos poco despues de que termina la ventana.
+TABLA_LIMITES = {
+    "KeySchema": [{"AttributeName": "clave", "KeyType": "HASH"}],
+    "AttributeDefinitions": [{"AttributeName": "clave", "AttributeType": "S"}],
+    "BillingMode": "PAY_PER_REQUEST",
+}
+
 # Nombre logico de cada tabla (el nombre real lo asigna la infraestructura).
 TABLAS = {
     "Incidencias": TABLA_INCIDENCIAS,
     "Reportes": TABLA_REPORTES,
     "Conversaciones": TABLA_CONVERSACIONES,
     "Conexiones": TABLA_CONEXIONES,
+    "Limites": TABLA_LIMITES,
 }
 
 # Atributo TTL (segundos desde epoch) de las tablas que lo usan.
-TTL_POR_TABLA = {"Conversaciones": "ttl", "Conexiones": "ttl"}
+TTL_POR_TABLA = {"Conversaciones": "ttl", "Conexiones": "ttl", "Limites": "ttl"}
 
 # Valores provisionales (por confirmar, ver docs/decisiones.md).
 CONVERSACION_TTL_HORAS = 24

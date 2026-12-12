@@ -12,6 +12,7 @@ Fuente de las claves e índices: `backend/common/repositorios/esquemas.py`. La i
 | `Reportes` | Un registro por persona y envío | PK `incidencia_id`, SK `id` | `por_identidad` | No |
 | `Conversaciones` | Estado del chat de cada persona | PK `identidad` | Ninguno | `ttl` |
 | `Conexiones` | Paneles de la municipalidad conectados por WebSocket | PK `connection_id` | `por_rol` | `ttl` |
+| `Limites` | Contadores del límite de mensajes por persona | PK `clave` | Ninguno | `ttl` |
 
 Todas usan capacidad bajo demanda (`PAY_PER_REQUEST`).
 
@@ -71,15 +72,36 @@ Un registro por persona. Se identifica con la identidad de Cognito y no con la c
 | `tipo_identidad` | `invitado`, `cuenta` | Sí | |
 | `paso` | `inicio`, `ubicacion`, `foto`, `clasificando`, `cercanos`, `confirmacion`, `guardado` | Sí | Ver `docs/flujo-conversacion.md` |
 | `descripcion` | texto (máx. 1000) | No | |
-| `lat`, `lon` | número | No | Hasta que la persona da la ubicación |
+| `lat`, `lon` | número | No | Punto del incidente: la ubicación de la persona o, si dio una dirección válida, el punto de esa dirección |
+| `lat_usuario`, `lon_usuario` | número | No | Ubicación de la persona (GPS o mapa). Es el ancla para validar la dirección escrita |
+| `direccion` | texto (máx. 200) | No | Dirección escrita por la persona. Afina el punto del incidente |
+| `direccion_estado` | `pendiente`, `resuelta`, `descartada` | No | `pendiente` falta geocodificarla; `resuelta` afinó el punto; `descartada` no se pudo usar |
+| `mensajes` | número entero | Sí | Mensajes recibidos en la conversación. Por defecto 0. Tiene un tope para acotar el uso del modelo |
 | `foto_key` | texto | No | |
+| `foto_omitida` | booleano | Sí | `true` si la persona decidió no enviar foto. Por defecto `false` |
 | `clasificacion` | objeto | No | Hasta clasificar |
-| `incidencia_cercana_id` | texto | No | Incidencia propuesta en "¿es la misma situación?" |
+| `incidencia_cercana_id` | texto | No | Incidencia propuesta en "¿es la misma situación?". Queda solo si la persona responde que sí |
+| `cercanas_estado` | `sin_cercanas`, `preguntada`, `misma`, `distinta` | No | Vacío hasta que se busca. `preguntada` espera el sí o el no |
+| `conflicto_resuelto` | booleano | Sí | `true` si la persona ya dijo qué es correcto cuando la foto y el texto se contradicen. Por defecto `false` |
+| `reporte_id` | texto | No | Se fija al confirmar. Hace repetible el guardado del reporte sin duplicarlo |
+| `cercana_reportes` | número entero | No | Reportes de la incidencia propuesta (el N de "Hay N reportes cercanos"). Permite repetir la pregunta al reconectar |
 | `connection_id` | texto | No | Conexión actual, para responder por WebSocket |
 | `actualizada` | fecha | Sí | |
 | `ttl` | número entero | Sí | Segundos desde epoch. DynamoDB borra el registro vencido |
 
 Patrones de acceso: leer, guardar y borrar por `identidad`. TTL provisional: 24 horas desde la última actividad.
+
+### `Limites`
+
+Un registro por persona y ventana de tiempo (un minuto y una hora). Cada mensaje suma 1 con una escritura atómica. El TTL borra los contadores poco después de que termina la ventana. Está en una tabla aparte, y no dentro de `Conversaciones`, para que cancelar o cerrar una conversación no reinicie el contador.
+
+| Atributo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `clave` | texto | Sí | Clave de partición: hash de la identidad, tamaño de la ventana y número de ventana. No lleva la identidad en claro |
+| `cuenta` | número entero | Sí | Mensajes contados en la ventana |
+| `ttl` | número entero | Sí | Segundos desde epoch. Vence dos ventanas después del inicio de la ventana |
+
+Patrón de acceso: `UpdateItem` con `ADD` sobre la clave, sin lecturas.
 
 ### `Conexiones`
 
@@ -136,7 +158,9 @@ Patrones de acceso: guardar en `$connect`; borrar en `$disconnect`; listar por r
 - `backend/common/geohash.py`: codificar, decodificar, vecinos y distancia (sin dependencias externas).
 - `backend/common/agrupacion.py`: lógica pura de agrupación. Las pruebas están en `tests/unit/test_geohash.py` y `test_agrupacion.py`.
 - `backend/common/repositorios/`: `incidencias.py` y `reportes.py` (probados con `moto`, sin tocar AWS). `esquemas.py` define las claves e índices; `infra/stacks/data_stack.py` debe definir los mismos.
-- Faltan los repositorios de `Conversaciones` y `Conexiones` (sus esquemas y modelos ya están) y la Lambda del chat que une clasificación, agrupación y repositorios.
+- `conversaciones.py` (repositorio de `Conversaciones`) y `guardado.py` (transacción que escribe el reporte y su incidencia juntos). Falta el repositorio de `Conexiones` (esquema y modelo ya están).
+- **Guardado atómico:** el reporte y la incidencia se escriben con una sola `TransactWriteItems`. Cada escritura es condicional: el reporte solo se crea si no existe, la incidencia nueva solo si no existe, y una incidencia existente solo si su `version` es la esperada. Así el conteo de reportes y de personas siempre coincide con las filas de `Reportes`.
+- **"Sin evidencia":** una incidencia con `severidad` alta y `con_foto` falso se muestra al personal con la marca "sin evidencia". No hay un campo aparte: el panel la deduce de esos dos campos.
 - **Control de concurrencia:** cada incidencia guarda un atributo `version` (solo en la base de datos, no en el modelo ni en `contracts/`). `actualizar()` solo se aplica si la versión no cambió; si no, lanza `ConflictoDeEscritura` y quien llama debe releer y reintentar.
 - **El índice por geohash es eventualmente consistente.** Una incidencia recién creada puede tardar un instante en aparecer en la búsqueda, y dos reportes casi simultáneos pueden crear dos incidencias. Se mitiga con la pregunta "¿es la misma situación?" del chat y con la opción de unir incidencias en el panel.
 - **Pendiente: atomicidad entre tablas.** Guardar la incidencia y el reporte son dos escrituras separadas. Si falla la segunda, los contadores quedan desfasados. Lo previsto es usar una transacción de DynamoDB (`TransactWriteItems`) en la capa que orquesta, en lugar de dos llamadas sueltas.
