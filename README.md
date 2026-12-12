@@ -37,6 +37,8 @@ uv run python dev_chat.py --bedrock-real <MODELO_O_PERFIL_ID>
 
 Usa las credenciales de AWS de tu equipo (`AWS_PROFILE` o el perfil `default`) y la región `us-east-2`. Al arrancar hace una llamada mínima para fallar de inmediato si no hay acceso. Cada mensaje del chat llama al modelo y **tiene costo**; el texto y las fotos que envíes salen a AWS. DynamoDB, S3 y el servicio de lugares siguen simulados, así que la dirección escrita no se geocodifica de verdad.
 
+**Con Amazon Location real.** La pantalla de ubicación del chat busca calles y números con Amazon Location Service a través de la API (`/ciudadano/lugares/buscar` y `/inversa`). Por defecto en local responde con unas pocas direcciones de Lima. Con `--lugares-real` consulta el servicio de verdad (con costo) y también lo usa el chat para afinar la dirección. Se combina con `--bedrock-real`.
+
 Para que el chat de la página use este servidor, pon en `frontend/.env` `VITE_WS_URL=ws://127.0.0.1:8765`. Con `VITE_WS_URL` vacío el chat es una simulación dentro del navegador, sin backend. La identidad local se guarda en `localStorage` (`kiritos_identidad`).
 
 ### Frontend

@@ -74,6 +74,10 @@ _operadores = RepositorioOperadores(_cognito, _pool)
 _operadores.crear("ana.operadora@ejemplo.pe", "Ana Operadora")
 _operadores.crear("beto.operador@ejemplo.pe", "Beto Operador")
 
+from dev_simulados import LugaresSimulados
+
+_lugares = LugaresSimulados()
+app.dependency_overrides[dependencias.cliente_lugares] = lambda: _lugares
 app.dependency_overrides[dependencias.repo_operadores] = lambda: _operadores
 app.dependency_overrides[dependencias.repo_incidencias] = lambda: _incidencias
 app.dependency_overrides[dependencias.repo_reportes] = lambda: _reportes

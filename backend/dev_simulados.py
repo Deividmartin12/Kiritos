@@ -162,7 +162,10 @@ class LugaresSimulados:
             raise ClientError(
                 {"Error": {"Code": "ThrottlingException", "Message": "lugares caido"}}, "Geocode"
             )
-        conocida = _DIRECCIONES.get(kwargs["QueryText"].strip().lower())
+        consulta = kwargs["QueryText"].strip().lower()
+        conocida = _DIRECCIONES.get(consulta) or next(
+            (v for k, v in _DIRECCIONES.items() if k in consulta or consulta in k), None
+        )
         if not conocida:
             return {"ResultItems": []}
         lat, lon, etiqueta = conocida
@@ -172,6 +175,24 @@ class LugaresSimulados:
                     "PlaceType": "PointAddress",
                     "Title": etiqueta,
                     "Position": [lon, lat],  # [longitud, latitud]
+                    "Address": {"Label": etiqueta, "Country": {"Code2": "PE", "Code3": "PER"}},
+                }
+            ]
+        }
+
+    def reverse_geocode(self, **kwargs) -> dict[str, Any]:
+        self.llamadas.append(kwargs)
+        if self.caido:
+            raise ClientError(
+                {"Error": {"Code": "ThrottlingException", "Message": "lugares caido"}}, "ReverseGeocode"
+            )
+        lon, lat = kwargs["QueryPosition"]
+        etiqueta = f"Calle de ejemplo cerca de {lat:.4f}, {lon:.4f}, Lima, Perú"
+        return {
+            "ResultItems": [
+                {
+                    "PlaceType": "Street",
+                    "Position": [lon, lat],
                     "Address": {"Label": etiqueta, "Country": {"Code2": "PE", "Code3": "PER"}},
                 }
             ]

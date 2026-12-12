@@ -40,6 +40,13 @@ async function pedir<T>(metodo: string, ruta: string, cuerpo?: unknown, conToken
   return (await r.json()) as T;
 }
 
+export interface LugarEncontrado {
+  lat: number;
+  lon: number;
+  etiqueta: string;
+  tipo: string;
+}
+
 export interface DetalleIncidencia {
   incidencia: Incidencia;
   reportes: Reporte[];
@@ -47,7 +54,14 @@ export interface DetalleIncidencia {
 
 const rutaOperador = (correo: string) => `/gerente/operadores/${encodeURIComponent(correo)}`;
 
+const sesgo = (s?: { lat: number; lng: number }) => (s ? `&lat=${s.lat}&lon=${s.lng}` : '');
+
 export const api = {
+  // ── Lugares (Amazon Location Service, a través del backend) ──
+  buscarLugares: (texto: string, cerca?: { lat: number; lng: number }) =>
+    pedir<LugarEncontrado[]>('GET', `/ciudadano/lugares/buscar?q=${encodeURIComponent(texto)}${sesgo(cerca)}`, undefined, true),
+  lugarInverso: (lat: number, lng: number) =>
+    pedir<LugarEncontrado>('GET', `/ciudadano/lugares/inversa?lat=${lat}&lon=${lng}`, undefined, true),
   /** Mapa publico: incidencias abiertas. */
   listarPublicas: () => pedir<Incidencia[]>('GET', '/publico/incidencias'),
   /** Panel del personal: todos los estados. */

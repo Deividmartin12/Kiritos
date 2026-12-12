@@ -17,6 +17,13 @@ def _dynamodb():
     return boto3.resource("dynamodb")
 
 
+@lru_cache
+def cliente_lugares():
+    from common.lugares import crear_cliente
+
+    return crear_cliente()
+
+
 def repo_incidencias() -> RepositorioIncidencias:
     return RepositorioIncidencias(_dynamodb().Table(config.tabla_incidencias()))
 
