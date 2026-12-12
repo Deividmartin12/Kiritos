@@ -15,6 +15,9 @@ import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Feature, FeatureCollection, Point } from 'geojson';
 import { useEffect, useRef, useState } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Camera } from 'lucide-react';
+import IconoTipo from '../../components/IconoTipo';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../../types';
 import { ESTILO_MAPA, FUENTE_ETIQUETAS } from './estilo';
 import {
@@ -28,7 +31,6 @@ import {
   ETIQUETA_ESTADO,
   ETIQUETA_PRIORIDAD,
   ETIQUETA_TIPO,
-  ICONO_TIPO,
   N_BUCKET,
   RADIO_ZONA_M,
   todasLasClavesPines,
@@ -346,7 +348,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
         .setHTML(`
           <div class="kpopup">
             <div class="kpopup-cabeza">
-              <span class="kpopup-icono">${ICONO_TIPO[inc.tipo]}</span>
+              <span class="kpopup-icono">${renderToStaticMarkup(<IconoTipo tipo={inc.tipo} size={22} color={color} />)}</span>
               <div>
                 <div class="kpopup-tipo" style="color:${color}">${ETIQUETA_TIPO[inc.tipo]}</div>
                 <span class="kpopup-prioridad" style="background:${color}18;color:${color};border:1px solid ${color}55">
@@ -374,7 +376,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
                 </svg>
                 <strong>${inc.num_reportes}</strong> reporte${inc.num_reportes !== 1 ? 's' : ''}
               </div>
-              ${inc.con_foto ? `<div class="kpopup-stat kpopup-foto">📷 Con foto</div>` : ''}
+              ${inc.con_foto ? `<div class="kpopup-stat kpopup-foto">${renderToStaticMarkup(<Camera size={13} />)} Con foto</div>` : ''}
             </div>
             ${inc.num_personas >= 2 ? `
               <div class="kpopup-zona-aviso" style="border-left:3px solid ${color}">

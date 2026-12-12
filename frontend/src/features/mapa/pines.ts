@@ -51,11 +51,6 @@ export const ETIQUETA_TIPO: Record<TipoIncidencia, string> = {
   otro:       'Emergencia',
 };
 
-export const ICONO_TIPO: Record<TipoIncidencia, string> = {
-  inundacion: '🌊',
-  atoro:      '🚧',
-  otro:       '⚠️',
-};
 
 export const ETIQUETA_PRIORIDAD: Record<PrioridadNivel, string> = {
   alta:  'Prioridad alta',

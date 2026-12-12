@@ -7,9 +7,10 @@
  */
 import { useMemo, useState } from 'react';
 import { hayCognito } from '../config';
+import IconoTipo from '../components/IconoTipo';
 import { useAuth } from '../features/auth/contextoAuth';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
-import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
+import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
 import './dashboard.css';
 
@@ -133,7 +134,7 @@ function TablaRecientes({ incidencias }: { incidencias: Incidencia[] }) {
           <tbody>
             {recientes.map(i => (
               <tr key={i.id} className="db-tr">
-                <td><span className="db-tipo-icono">{ICONO_TIPO[i.tipo]}</span> <span style={{ color: COLOR_PRIORIDAD[i.prioridad], fontWeight:600 }}>{ETIQUETA_TIPO[i.tipo]}</span></td>
+                <td><span className="db-tipo-icono"><IconoTipo tipo={i.tipo} size={14} /></span> <span style={{ color: COLOR_PRIORIDAD[i.prioridad], fontWeight:600 }}>{ETIQUETA_TIPO[i.tipo]}</span></td>
                 <td><span className="db-badge" style={{ background:`${COLOR_PRIORIDAD[i.prioridad]}18`, color:COLOR_PRIORIDAD[i.prioridad], border:`1px solid ${COLOR_PRIORIDAD[i.prioridad]}45` }}>{ETIQUETA_PRIORIDAD[i.prioridad]}</span></td>
                 <td><span style={{ color: COLOR_ESTADO[i.estado], fontWeight:600 }}>{ETIQUETA_ESTADO[i.estado]}</span></td>
                 <td style={{ textAlign:'center', fontWeight:600 }}>{i.num_personas}</td>
@@ -190,9 +191,9 @@ export default function Dashboard() {
     { label: 'Resuelta', valor: resueltas,  color: COLOR_ESTADO.resuelta },
   ];
   const datosTipo = [
-    { label: '🌊 Inund.',    valor: datos.filter(i=>i.tipo==='inundacion').length, color: '#3b82f6' },
-    { label: '🚧 Atoro',     valor: datos.filter(i=>i.tipo==='atoro').length,      color: '#f59e0b' },
-    { label: '⚠️ Otro',      valor: datos.filter(i=>i.tipo==='otro').length,       color: '#8b5cf6' },
+    { label: 'Inund.',    valor: datos.filter(i=>i.tipo==='inundacion').length, color: '#3b82f6' },
+    { label: 'Atoro',     valor: datos.filter(i=>i.tipo==='atoro').length,      color: '#f59e0b' },
+    { label: 'Otro',      valor: datos.filter(i=>i.tipo==='otro').length,       color: '#8b5cf6' },
   ];
 
   return (

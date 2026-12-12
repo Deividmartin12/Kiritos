@@ -4,9 +4,11 @@
  */
 import { useMemo, useState } from 'react';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
+import IconoTipo from '../components/IconoTipo';
 import PanelChat from '../features/chat/PanelChat';
+import MenuMunicipalidad from '../components/MenuMunicipalidad';
 import type { UbicacionChat } from '../types';
-import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO, ICONO_TIPO } from '../features/mapa/pines';
+import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
 import { distanciaM, textoDistancia, type Punto } from '../features/mapa/geo';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
@@ -30,12 +32,13 @@ function Header({ onReportar }: { onReportar: () => void }) {
         </div>
       </div>
       <div className="km-header-acciones">
-        <a href="/municipalidad/login" className="km-link-admin">Acceso municipalidad</a>
-        <button className="km-btn-reportar" onClick={onReportar}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <MenuMunicipalidad />
+        <button className="km-btn km-btn-primario" onClick={onReportar}>
+          <svg className="km-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
-          Reportar emergencia
+          <span className="km-txt-largo">Reportar emergencia</span>
+          <span className="km-txt-corto">Reportar</span>
         </button>
       </div>
     </header>
@@ -82,7 +85,7 @@ function Filtros({ filtros, setFiltros }: { filtros: ReturnType<typeof useIncide
         {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => (
           <button key={t} className={`km-chip ${filtros.tipos.has(t) ? 'km-chip-on' : ''}`}
             onClick={() => toggleSet('tipos', t)}>
-            {ICONO_TIPO[t]} {ETIQUETA_TIPO[t]}
+            <IconoTipo tipo={t} size={13} /> {ETIQUETA_TIPO[t]}
           </button>
         ))}
       </div>
@@ -122,7 +125,7 @@ function TarjetaInc({ inc, sel, onClick, distancia }: { inc: Incidencia; sel: bo
   return (
     <button className={`km-tarjeta ${sel ? 'km-tarjeta-sel' : ''} ${!activa ? 'km-tarjeta-off' : ''}`} onClick={onClick}>
       <div className="km-tarjeta-cabeza">
-        <span className="km-tarjeta-icono">{ICONO_TIPO[inc.tipo]}</span>
+        <span className="km-tarjeta-icono"><IconoTipo tipo={inc.tipo} size={14} /></span>
         <span className="km-tarjeta-tipo" style={{ color: activa ? color : '#9ca3af' }}>{ETIQUETA_TIPO[inc.tipo]}</span>
         <span className="km-tarjeta-badge"
           style={activa ? { background:`${color}15`, color, border:`1px solid ${color}45` } : {}}>
@@ -158,7 +161,7 @@ function CercaDeMi({ cerca, total }: { cerca: Cerca; total: number }) {
     <div className="km-seccion">
       <p className="km-label">Riesgos cerca de mí</p>
       {!cerca.ubicacion ? (
-        <button className="km-btn-reportar" onClick={cerca.localizar} disabled={cerca.buscando} style={{ width: '100%', justifyContent: 'center' }}>
+        <button className="km-btn km-btn-primario" onClick={cerca.localizar} disabled={cerca.buscando} style={{ width: '100%', justifyContent: 'center' }}>
           {cerca.buscando ? 'Buscando tu ubicación…' : '📍 Usar mi ubicación'}
         </button>
       ) : (

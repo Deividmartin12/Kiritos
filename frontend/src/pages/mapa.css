@@ -21,20 +21,40 @@
 .km-nombre      { display: block; font-size: 15px; font-weight: 700; color: #fff; letter-spacing: -.2px; line-height: 1.2; }
 .km-sub         { display: block; font-size: 11px; color: rgba(255,255,255,.55); }
 .km-header-acciones { display: flex; align-items: center; gap: 10px; }
-.km-link-admin  { font-size: 12.5px; color: rgba(255,255,255,.65); text-decoration: none; padding: 5px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,.15); transition: all .15s; }
-.km-link-admin:hover { color: #fff; background: rgba(255,255,255,.10); }
-.km-btn-reportar {
-  display: flex; align-items: center; gap: 7px;
-  padding: 8px 16px; background: #2563EB; color: #fff;
-  font-size: 13px; font-weight: 600; font-family: inherit;
-  border: none; border-radius: 8px; cursor: pointer;
-  box-shadow: 0 2px 6px rgba(37,99,235,.35);
-  transition: background .15s, transform .1s;
-  white-space: nowrap;
+/* Botones de la cabecera: misma forma, tamaño y tipografía; solo cambia el color */
+.km-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 38px; padding: 0 14px; border-radius: 8px; border: 1px solid transparent;
+  font-size: 13px; font-weight: 600; font-family: inherit; line-height: 1;
+  cursor: pointer; white-space: nowrap; color: #fff;
+  transition: background .15s, border-color .15s, transform .1s;
 }
-.km-btn-reportar:hover  { background: #1d4ed8; }
-.km-btn-reportar:active { transform: scale(.96); }
+.km-btn:active { transform: scale(.97); }
+.km-btn:disabled { opacity: .6; cursor: default; }
+.km-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
+.km-btn-primario   { background: #2563EB; box-shadow: 0 2px 6px rgba(37,99,235,.35); }
+.km-btn-primario:hover:not(:disabled) { background: #1d4ed8; }
+.km-btn-secundario { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.28); }
+.km-btn-secundario:hover { background: rgba(255,255,255,.18); }
+.km-txt-corto { display: none; }
+.km-chevron { transition: transform .18s; }
+.km-chevron-abierto { transform: rotate(180deg); }
 
+/* Menú desplegable "Acceso municipalidad" */
+.km-menu { position: relative; }
+.km-menu-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30;
+  width: 280px; max-width: calc(100vw - 24px); padding: 6px;
+  background: #fff; border-radius: 12px; border: 1px solid #e2e8f0;
+  box-shadow: 0 12px 32px rgba(20,43,74,.28);
+  animation: km-menu-entra .16s ease-out;
+}
+@keyframes km-menu-entra { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.km-menu-titulo { margin: 6px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: #94a3b8; }
+.km-menu-opcion { display: block; padding: 9px 10px; border-radius: 8px; text-decoration: none; color: #1E293B; }
+.km-menu-opcion:hover, .km-menu-opcion:focus-visible { background: #eff6ff; outline: none; }
+.km-menu-nombre { display: block; font-size: 14px; font-weight: 600; }
+.km-menu-detalle { display: block; margin-top: 2px; font-size: 12px; color: #64748b; line-height: 1.35; }
 /* ── Cuerpo ─────────────────────────────────────────── */
 .km-cuerpo { display: flex; flex: 1 1 auto; overflow: hidden; }
 
@@ -123,7 +143,7 @@
 .km-tarjeta-sel      { background: #eff6ff; border-color: #2563EB; box-shadow: 0 0 0 2px rgba(37,99,235,.12); }
 .km-tarjeta-off      { opacity: .60; }
 .km-tarjeta-cabeza   { display: flex; align-items: center; gap: 5px; margin-bottom: 3px; }
-.km-tarjeta-icono    { font-size: 13px; flex-shrink: 0; }
+.km-tarjeta-icono    { display: inline-flex; font-size: 13px; flex-shrink: 0; }
 .km-tarjeta-tipo     { font-size: 13px; font-weight: 700; flex: 1 1 auto; }
 .km-tarjeta-badge    { font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 20px; white-space: nowrap; background: #f1f5f9; color: #64748b; border: 1px solid #e2e8f0; }
 .km-tarjeta-t        { font-size: 10.5px; color: #94a3b8; white-space: nowrap; }
@@ -163,7 +183,7 @@
 }
 .kpopup { padding: 14px 16px; min-width: 220px; }
 .kpopup-cabeza { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 8px; }
-.kpopup-icono  { font-size: 22px; line-height: 1; flex-shrink: 0; }
+.kpopup-icono  { display: inline-flex; line-height: 1; flex-shrink: 0; }
 .kpopup-tipo   { font-size: 14px; font-weight: 700; line-height: 1.2; margin-bottom: 4px; }
 .kpopup-prioridad { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 20px; display: inline-block; }
 .kpopup-desc  { font-size: 12.5px; color: #475569; line-height: 1.45; margin: 0 0 8px; }
@@ -187,8 +207,16 @@
   .km-toggle-btn { display: none; }
   .km-mapa-area  { flex: 1 1 auto; min-height: 0; }
   .km-header     { padding: 9px 14px; }
-  .km-link-admin { display: none; }
+  .km-header-acciones { gap: 8px; }
+  .km-btn { padding: 0 10px; }
+  .km-txt-largo { display: none; }
+  .km-txt-corto { display: inline; }
+  .km-sub { display: none; }
 }
+
+/* Móviles angostos: el encabezado debe caber sin recortarse */
+@media (max-width: 480px) { .km-header-id > div:last-child { display: none; } }
+@media (max-width: 360px) { .km-btn .km-ico { display: none; } .km-btn { padding: 0 9px; } }
 
 /* Radio de "riesgos cerca de mí" */
 .km-select { width: 100%; padding: 7px 10px; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 12.5px; font-family: inherit; color: #475569; background: #fff; }
