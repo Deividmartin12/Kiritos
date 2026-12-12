@@ -259,7 +259,7 @@ def test_el_chat_tiene_las_variables_que_el_backend_exige(plantillas):
     entorno = funcion_por_handler(plantillas, "functions.chat_ws.handler.manejador")["Properties"]["Environment"]["Variables"]
     assert set(config.VARIABLES_OBLIGATORIAS) <= set(entorno)
     assert {"TABLA_INCIDENCIAS", "TABLA_REPORTES", "TABLA_CONVERSACIONES", "TABLA_CONEXIONES", "TABLA_LIMITES"} <= set(entorno)
-    assert entorno["MODELO_ID"] == "us.amazon.nova-2-lite-v1:0"
+    assert entorno["MODELO_ID"] == "amazon.nova-lite-v1:0"
 
 
 def test_el_chat_tiene_el_tiempo_maximo_que_admite_el_websocket(plantillas):
@@ -282,10 +282,25 @@ def test_el_chat_solo_usa_las_acciones_que_el_codigo_llama(plantillas):
     assert acciones <= permitidas, acciones - permitidas
 
 
-def test_bedrock_solo_se_invoca_por_el_perfil_de_inferencia(plantillas):
+def test_bedrock_solo_invoca_el_modelo_en_la_region_del_proyecto(plantillas):
+    """Sin perfil entre Regiones: el proyecto no admite acciones entre Regiones (#15)."""
     bedrock = [s for s in sentencias(plantillas, "ChatStack") if "bedrock:InvokeModel" in como_lista(s["Action"])]
-    assert len(bedrock) == 2
-    [modelo] = [s for s in bedrock if "Condition" in s]
+    assert len(bedrock) == 1
+    recurso = json.dumps(bedrock[0]["Resource"])
+    assert "foundation-model/amazon.nova-lite-v1:0" in recurso
+    assert "us-east-2" in recurso and "bedrock:*" not in recurso
+
+
+def test_un_perfil_entre_regiones_solo_permite_el_modelo_por_ese_perfil():
+    """Si alguien elige un perfil (`-c modelo_id=us....`), el modelo base solo se usa a traves de el."""
+    import aws_cdk as cdk
+
+    from stacks.chat_stack import _permisos_bedrock
+
+    stack = cdk.Stack(cdk.App(), "Prueba", env=cdk.Environment(account="111111111111", region="us-east-2"))
+    sentencias_ = [s.to_statement_json() for s in _permisos_bedrock(stack, "us.amazon.nova-2-lite-v1:0")]
+    assert len(sentencias_) == 2
+    [modelo] = [s for s in sentencias_ if "Condition" in s]
     assert "bedrock:InferenceProfileArn" in modelo["Condition"]["StringLike"]
 
 

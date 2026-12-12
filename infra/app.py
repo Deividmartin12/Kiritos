@@ -34,10 +34,11 @@ def crear_app(**opciones) -> cdk.App:
     app = cdk.App(**opciones)
 
     # Configuracion (cdk.json "context" o `cdk deploy -c clave=valor`):
-    #   modelo_id           Modelo de clasificacion de Bedrock (decision pendiente, docs/decisiones.md #15-16)
+    #   modelo_id           Modelo de Bedrock. Por defecto Nova Lite bajo demanda en la Region del proyecto,
+    #                       sin perfil entre Regiones (docs/decisiones.md #15-16)
     #   permitir_localhost  Permite que `npm run dev` (localhost:5173) llame a la API y suba fotos
     #   origenes_extra      Otros origenes web (por ejemplo un dominio propio), separados por comas
-    modelo_id = str(app.node.try_get_context("modelo_id") or "us.amazon.nova-2-lite-v1:0")
+    modelo_id = str(app.node.try_get_context("modelo_id") or "amazon.nova-lite-v1:0")
     permitir_localhost = _booleano(app.node.try_get_context("permitir_localhost"))
     origenes_extra = _lista(app.node.try_get_context("origenes_extra"))
 

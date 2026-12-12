@@ -65,7 +65,7 @@ El límite por persona (20 mensajes por minuto, 200 por hora) **no detiene a qui
 
 ## Pendiente antes de desplegar
 
-1. **Perfil de inferencia entre Regiones (#15).** Los modelos con visión solo se invocan con perfiles `us.*` o `global.*`, que pueden procesar la solicitud en otras Regiones. Choca con la regla del proyecto de no usar acciones entre Regiones.
+1. **Modelo en la Región (#15).** Se usa `amazon.nova-lite-v1:0` bajo demanda en us-east-2, sin perfiles entre Regiones.
 2. **Modelo (#16)** y una prueba con una foto de 5 MiB (el máximo que acepta el chat): la referencia de la API Converse no publica un límite de tamaño por imagen, y depende del modelo.
 3. **Probar contra AWS real** Bedrock (clasificación e interpretación), la transacción de guardado y la subida de la foto con URL prefirmada. Hoy solo se probaron con simuladores.
 4. **Probar contra AWS real** Location Service desde la Lambda de la API (`/publico/lugares/*`). Desde local ya funciona con `dev_chat.py --lugares-real`.

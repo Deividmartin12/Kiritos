@@ -595,7 +595,7 @@ def puerto_libre(puerto: int) -> bool:
 
 
 REGION_BEDROCK = "us-east-2"
-MODELO_REAL_POR_DEFECTO = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+MODELO_REAL_POR_DEFECTO = "amazon.nova-lite-v1:0"  # El mismo que usa el despliegue
 
 
 def cliente_aws_real(

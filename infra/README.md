@@ -27,7 +27,7 @@ source .venv/bin/activate
 
 ## Antes del primer despliegue
 
-1. **Modelo de Bedrock.** `cdk.json` usa `us.amazon.nova-2-lite-v1:0`, un perfil de inferencia que puede procesar la petición en otras Regiones de EE. UU. Esto choca con la regla del proyecto de no hacer acciones entre Regiones y sigue **pendiente** (`docs/decisiones.md` #15). Si se usa, hay que activar el acceso al modelo en la consola de Bedrock. Para cambiarlo: `-c modelo_id=<id>`.
+1. **Modelo de Bedrock.** `cdk.json` usa `amazon.nova-lite-v1:0`, bajo demanda en us-east-2: no sale de la Región, como exige el proyecto (`docs/decisiones.md` #15). Acepta imágenes y no requiere formulario de uso. Para cambiarlo: `-c modelo_id=<id>`. Un perfil `us.*` o `global.*` puede procesar en otras Regiones y el plan del proyecto no admite funciones entre Regiones.
 2. **`AuthStack` ya desplegado.** Si ya lo desplegaste antes, este despliegue borra los grupos `operador` y `gerente`. Antes, guarda quién estaba en cada uno (ver "Migrar desde los grupos" en el README principal).
 
 ## Desplegar

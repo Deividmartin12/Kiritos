@@ -31,7 +31,7 @@ Ejecuta el chat real con DynamoDB y S3 simulados (moto) y con un modelo y un ser
 **Con Bedrock real.** Por defecto el modelo es simulado. Para que el interpretador y el clasificador llamen a Bedrock en AWS:
 
 ```bash
-uv run python dev_chat.py --bedrock-real                 # usa us.anthropic.claude-haiku-4-5-20251001-v1:0
+uv run python dev_chat.py --bedrock-real                 # usa amazon.nova-lite-v1:0 (el mismo modelo del despliegue)
 uv run python dev_chat.py --bedrock-real <MODELO_O_PERFIL_ID>
 ```
 
