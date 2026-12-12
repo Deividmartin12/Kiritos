@@ -541,7 +541,6 @@ def cliente_bedrock_real(perfil: str | None, credenciales: dict[str, str] | None
     """
     import boto3
     from botocore.config import Config
-
     from moto.core.models import botocore_stubber
 
     cfg = Config(read_timeout=10, retries={"max_attempts": 3, "mode": "adaptive"})
