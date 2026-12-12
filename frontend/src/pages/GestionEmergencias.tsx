@@ -6,18 +6,20 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
-import { ArrowUpDown, Camera, Check, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Radio, RefreshCw, Send, Users, WifiOff, X } from 'lucide-react';
+import { ArrowUpDown, Building2, Camera, Check, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Phone, Radio, RefreshCw, RotateCcw, Users, WifiOff, X } from 'lucide-react';
 import { RUTA_DASHBOARD, useAuth } from '../features/auth/contextoAuth';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import { useAvisosPanel } from '../features/incidencias/useAvisosPanel';
 import type { AvisoIncidencia } from '../services/avisosPanel';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
 import IconoTipo from '../components/IconoTipo';
+import PanelFiltros, { BotonFiltros, Interruptor, ListaRadio, Segmentado, SeccionFiltro } from '../components/filtros/PanelFiltros';
 import MiniMapa from '../features/mapa/MiniMapa';
 import { hayApi, hayCognito } from '../config';
-import { api } from '../services/api';
+import { api, type AtencionEntrada, type CambiosIncidencia } from '../services/api';
+import ModalAtencion from '../features/atencion/ModalAtencion';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
-import type { EstadoIncidencia, Incidencia, PrioridadNivel, Reporte, TipoIncidencia } from '../types';
+import type { Atencion, EstadoIncidencia, Incidencia, PrioridadNivel, Reporte, TipoIncidencia } from '../types';
 import './gestion.css';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -33,7 +35,7 @@ function tiempoRelativo(iso: string): string {
 
 const ESTADOS_POSIBLES: { valor: EstadoIncidencia; label: string }[] = [
   { valor: 'pendiente', label: 'Pendiente' },
-  { valor: 'derivado',  label: 'Derivado'  },
+  { valor: 'atendido',  label: 'Atendido'  },
 ];
 
 const PRIORIDADES_POSIBLES: { valor: PrioridadNivel; label: string }[] = [
@@ -84,11 +86,28 @@ function FotosReportes({ reportes, cargando, onVencida }: { reportes: Reporte[];
   );
 }
 
+/** "Municipalidad" o el nombre de la entidad que la atiende. */
+function quienAtiende(a: Atencion): string {
+  return a.responsable === 'municipalidad' ? 'Municipalidad' : (a.entidad ?? 'Tercero');
+}
+
+function QuienAtiende({ a }: { a: Atencion }) {
+  const Icono = a.responsable === 'municipalidad' ? Building2 : Phone;
+  return (
+    <span className="ge-quien" title={`Atendida por ${quienAtiende(a)}${a.nota ? ` · ${a.nota}` : ''}`}>
+      <Icono size={12} aria-hidden="true" /><span>{quienAtiende(a)}</span>
+    </span>
+  );
+}
+
 function PanelDetalle({
-  inc, variante, onCerrar, onGuardar,
-}: { inc: Incidencia; variante: 'modal' | 'lateral'; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => Promise<void> }) {
+  inc, variante, onCerrar, onGuardar, onAtender, onVolverPendiente,
+}: {
+  inc: Incidencia; variante: 'modal' | 'lateral'; onCerrar: () => void;
+  onGuardar: (id: string, cambios: CambiosIncidencia) => Promise<void>;
+  onAtender: () => void; onVolverPendiente: () => void;
+}) {
   const [prioridad, setPrioridad] = useState<PrioridadNivel>(inc.prioridad);
-  const [estado, setEstado] = useState<EstadoIncidencia>(inc.estado);
   const [guardado, setGuardado] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
@@ -112,7 +131,7 @@ function PanelDetalle({
     setGuardando(true);
     setErrorGuardar(null);
     try {
-      await onGuardar(inc.id, prioridad, estado);
+      await onGuardar(inc.id, { prioridad });
       setGuardado(true);
       setTimeout(() => setGuardado(false), 1800);
     } catch (e) {
@@ -235,14 +254,29 @@ function PanelDetalle({
           </div>
         </div>
 
-        {/* RF11: Actualizar estado */}
-        <div className="ge-bloque">
-          <p className="ge-bloque-label">Actualizar estado </p>
-          <select className="ge-select" value={estado} onChange={e => setEstado(e.target.value as EstadoIncidencia)}>
-            {ESTADOS_POSIBLES.map(({ valor, label }) => (
-              <option key={valor} value={valor}>{label}</option>
-            ))}
-          </select>
+        {/* Estado: quién la atiende */}
+        <div className={`ge-bloque${inc.atencion ? ' ge-bloque-atencion' : ''}`}>
+          <p className="ge-bloque-label">Estado</p>
+          {inc.atencion ? (
+            <>
+              <p className="ge-bloque-texto">
+                <strong>Atendida por {quienAtiende(inc.atencion)}</strong> · {tiempoRelativo(inc.atencion.fecha)}
+              </p>
+              {inc.atencion.nota && <p className="ge-bloque-texto">{inc.atencion.nota}</p>}
+              <div className="ge-select-grupo">
+                <button type="button" className="ge-sel-btn ge-btn-ico" onClick={onVolverPendiente}>
+                  <RotateCcw size={14} /> Volver a pendiente
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="ge-select-grupo">
+              <span className="ge-bloque-texto">Pendiente: nadie la atiende todavía.</span>
+              <button type="button" className="ge-sel-btn ge-btn-ico ge-sel-btn-on" onClick={onAtender}>
+                <Phone size={14} /> Atender…
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -252,7 +286,7 @@ function PanelDetalle({
         {errorGuardar && <span role="alert" style={{ color: '#dc2626', marginRight: 'auto' }}>{errorGuardar}</span>}
         <button className="ge-btn-guardar" onClick={handleGuardar} disabled={guardando}
           style={{ background: guardado ? '#16a34a' : undefined }}>
-          {guardado ? <><Check size={14} className="ge-ico-inline" /> Guardado</> : guardando ? 'Guardando…' : 'Guardar cambios'}
+          {guardado ? <><Check size={14} className="ge-ico-inline" /> Guardado</> : guardando ? 'Guardando…' : 'Guardar prioridad'}
         </button>
       </div>
     </Contenedor>
@@ -263,11 +297,11 @@ function PanelDetalle({
 
 type ColumnaOrden = 'prioridad' | 'actualizacion' | 'personas';
 type DirOrden = 'asc' | 'desc';
-type CambioRapido = { prioridad?: PrioridadNivel; estado?: EstadoIncidencia };
+type CambioRapido = { prioridad?: PrioridadNivel; estado?: 'pendiente' };
 
 const PESO_PRIORIDAD: Record<PrioridadNivel, number> = { alta: 3, media: 2, baja: 1 };
 const esPendiente = (i: Incidencia) => i.estado === 'pendiente';
-// Crítica: prioridad alta y todavía sin derivar.
+// Crítica: prioridad alta y todavía sin atender.
 const esCritica = (i: Incidencia) => i.prioridad === 'alta' && esPendiente(i);
 
 function comparar(a: Incidencia, b: Incidencia, col: ColumnaOrden, dir: DirOrden): number {
@@ -278,6 +312,65 @@ function comparar(a: Incidencia, b: Incidencia, col: ColumnaOrden, dir: DirOrden
   return f * (PESO_PRIORIDAD[a.prioridad] - PESO_PRIORIDAD[b.prioridad]) || porFecha;
 }
 
+// ─── Panel de filtros ─────────────────────────────────────────────────────────
+
+interface FiltrosOperador {
+  estado: EstadoIncidencia | 'todos';
+  prioridad: PrioridadNivel | 'todas';
+  tipo: TipoIncidencia | 'todos';
+  orden: ColumnaOrden;
+  criticas: boolean;
+  sinAtender: boolean;
+  conFoto: boolean;
+  quien: FiltroQuien;
+}
+
+type FiltroQuien = 'todos' | 'municipalidad' | 'tercero';
+const FILTROS_INICIALES: FiltrosOperador = {
+  estado: 'todos', prioridad: 'todas', tipo: 'todos', orden: 'prioridad',
+  criticas: false, sinAtender: false, conFoto: false, quien: 'todos',
+};
+
+function ContenidoFiltros({ f, set }: { f: FiltrosOperador; set: (c: Partial<FiltrosOperador>) => void }) {
+  return (
+    <>
+      <SeccionFiltro>
+        <Segmentado etiqueta="Estado" valor={f.estado} onCambio={estado => set({ estado })}
+          opciones={[{ valor: 'todos', etiqueta: 'Todos' }, ...ESTADOS_POSIBLES.map(e => ({ valor: e.valor, etiqueta: e.label }))]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Atendida por">
+        <Segmentado etiqueta="Atendida por" valor={f.quien} onCambio={quien => set({ quien })} opciones={[
+          { valor: 'todos', etiqueta: 'Todos' },
+          { valor: 'municipalidad', etiqueta: 'Municipalidad' },
+          { valor: 'tercero', etiqueta: 'Terceros' },
+        ]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Ordenar por">
+        <ListaRadio nombre="ge-orden" valor={f.orden} onCambio={orden => set({ orden })} opciones={[
+          { valor: 'prioridad', etiqueta: 'Prioridad' },
+          { valor: 'actualizacion', etiqueta: 'Más recientes' },
+          { valor: 'personas', etiqueta: 'Más personas afectadas' },
+        ]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Prioridad">
+        <Segmentado etiqueta="Prioridad" valor={f.prioridad} onCambio={prioridad => set({ prioridad })}
+          opciones={[{ valor: 'todas', etiqueta: 'Todas' }, ...PRIORIDADES_POSIBLES.map(p => ({ valor: p.valor, etiqueta: p.label, color: COLOR_PRIORIDAD[p.valor] }))]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Tipo de emergencia">
+        <ListaRadio nombre="ge-tipo" valor={f.tipo} onCambio={tipo => set({ tipo })} opciones={[
+          { valor: 'todos', etiqueta: 'Todos los tipos' },
+          ...(['inundacion', 'atoro', 'otro'] as TipoIncidencia[]).map(t => ({ valor: t, etiqueta: ETIQUETA_TIPO[t], icono: <IconoTipo tipo={t} size={14} /> })),
+        ]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Mostrar solo">
+        <Interruptor etiqueta="Críticas" icono={<Flame size={14} />} activo={f.criticas} onCambio={criticas => set({ criticas })} />
+        <Interruptor etiqueta="Sin atender" icono={<Clock size={14} />} activo={f.sinAtender} onCambio={sinAtender => set({ sinAtender })} />
+        <Interruptor etiqueta="Con foto" icono={<Camera size={14} />} activo={f.conFoto} onCambio={conFoto => set({ conFoto })} />
+      </SeccionFiltro>
+    </>
+  );
+}
+
 // ─── Panel lateral de resumen ─────────────────────────────────────────────────
 
 interface PropsResumen {
@@ -286,6 +379,8 @@ interface PropsResumen {
   filEst: string;
   filTipo: string;
   soloCriticas: boolean;
+  filQuien: FiltroQuien;
+  onQuien: (q: 'municipalidad' | 'tercero') => void;
   onPrio: (p: PrioridadNivel) => void;
   onEstado: (e: EstadoIncidencia) => void;
   onTipo: (t: TipoIncidencia) => void;
@@ -308,7 +403,7 @@ function KpiFila({ activo, onClick, color, etiqueta, valor, total, icono }: {
   );
 }
 
-function PanelResumen({ datos, filPrio, filEst, filTipo, soloCriticas, onPrio, onEstado, onTipo, onCriticas }: PropsResumen) {
+function PanelResumen({ datos, filPrio, filEst, filTipo, soloCriticas, filQuien, onQuien, onPrio, onEstado, onTipo, onCriticas }: PropsResumen) {
   const total = datos.length;
   const pendientes = datos.filter(esPendiente).length;
   const criticas = datos.filter(esCritica).length;
@@ -339,6 +434,15 @@ function PanelResumen({ datos, filPrio, filEst, filTipo, soloCriticas, onPrio, o
       </section>
 
       <section className="ge-lat-sec">
+        <h3 className="ge-lat-h">Atendida por</h3>
+        <KpiFila activo={filQuien === 'municipalidad'} onClick={() => onQuien('municipalidad')} color={COLOR_ESTADO.atendido}
+          etiqueta="Municipalidad" valor={cuenta(i => i.atencion?.responsable === 'municipalidad')} total={total}
+          icono={<Building2 size={13} />} />
+        <KpiFila activo={filQuien === 'tercero'} onClick={() => onQuien('tercero')} color={COLOR_ESTADO.atendido}
+          etiqueta="Terceros" valor={cuenta(i => i.atencion?.responsable === 'tercero')} total={total}
+          icono={<Phone size={13} />} />
+      </section>
+      <section className="ge-lat-sec">
         <h3 className="ge-lat-h">Tipo</h3>
         {(['inundacion', 'atoro', 'otro'] as TipoIncidencia[]).map(t => (
           <KpiFila key={t} activo={filTipo === t} onClick={() => onTipo(t)} color="#475569"
@@ -362,8 +466,9 @@ function Chips({ personas, reportes, foto }: { personas?: number; reportes?: num
   );
 }
 
-function FilaIncidencia({ inc, ocupada, nueva, onDetalle, onCambio }: {
+function FilaIncidencia({ inc, ocupada, nueva, onDetalle, onCambio, onAtender }: {
   inc: Incidencia; ocupada: boolean; nueva: boolean; onDetalle: () => void; onCambio: (c: CambioRapido) => void;
+  onAtender: () => void;
 }) {
   const color = COLOR_PRIORIDAD[inc.prioridad];
   const alto = (e: React.SyntheticEvent) => e.stopPropagation();
@@ -388,17 +493,22 @@ function FilaIncidencia({ inc, ocupada, nueva, onDetalle, onCambio }: {
       <td className="ge-td" onClick={alto}>
         <select className="ge-pill-select" value={inc.estado} disabled={ocupada} aria-label="Cambiar estado"
           style={{ color: COLOR_ESTADO[inc.estado], borderColor: `${COLOR_ESTADO[inc.estado]}55` }}
-          onChange={e => onCambio({ estado: e.target.value as EstadoIncidencia })}>
+          onChange={e => {
+            // Atender necesita saber quién la atiende: abre la ventana en lugar de guardar.
+            if (e.target.value === 'atendido') onAtender();
+            else if (window.confirm(`¿Volver a pendiente? Se borrará que la atiende ${inc.atencion ? quienAtiende(inc.atencion) : 'alguien'}.`)) onCambio({ estado: 'pendiente' });
+          }}>
           {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
         </select>
+        {inc.atencion && <QuienAtiende a={inc.atencion} />}
       </td>
       <td className="ge-td ge-td-t">{tiempoRelativo(inc.ultimo_reporte)}</td>
       <td className="ge-td" onClick={alto}>
         <span className="ge-acciones">
           {esPendiente(inc) && (
-            <button className="ge-btn-accion ge-btn-atender" disabled={ocupada} onClick={() => onCambio({ estado: 'derivado' })}
-              title="Marcar como derivada a la institución que corresponde">
-              <Send size={12} /> Derivar
+            <button className="ge-btn-accion ge-btn-atender" disabled={ocupada} onClick={onAtender}
+              title="Ver el resumen para llamar y registrar quién la atiende">
+              <Phone size={12} /> Atender
             </button>
           )}
           <button className="ge-btn-accion" onClick={onDetalle} aria-label="Ver detalle" title="Ver detalle"><Eye size={14} /></button>
@@ -480,6 +590,9 @@ export default function GestionEmergencias() {
   const [filPrio,  setFilPrio]  = useState<PrioridadNivel | 'todas'>('todas');
   const [soloCriticas, setSoloCriticas] = useState(false);
   const [soloSinAtender, setSoloSinAtender] = useState(false);
+  const [filQuien, setFilQuien] = useState<FiltroQuien>('todos');
+  // Incidencia cuya ventana "Atender" está abierta.
+  const [atendiendo, setAtendiendo] = useState<Incidencia | null>(null);
   const [soloFoto, setSoloFoto] = useState(false);
   const [orden, setOrden] = useState<{ col: ColumnaOrden; dir: DirOrden }>({ col: 'prioridad', dir: 'desc' });
   const [agrupar, setAgrupar] = useState<'incidencias' | 'reportes'>('incidencias');
@@ -529,21 +642,44 @@ export default function GestionEmergencias() {
     setSeleccionada(null);
   }
 
-  async function guardar(id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) {
+  /** Envía solo lo que cambia: mandar `estado` sin `atencion` haría que el servidor lo rechace. */
+  async function guardar(id: string, cambios: CambiosIncidencia) {
     // Con API, el servidor es la fuente de verdad: se muestra lo que devolvió.
-    const cambios = hayApi ? await api.actualizarIncidencia(id, { prioridad, estado }) : { prioridad, estado };
-    setDatos(prev => prev.map(i => i.id === id ? { ...i, ...cambios } : i));
-    setDetalle(d => d && d.id === id ? { ...d, ...cambios } : d);
+    const nueva: Partial<Incidencia> = hayApi ? await api.actualizarIncidencia(id, cambios) : simularCambio(cambios);
+    setDatos(prev => prev.map(i => i.id === id ? { ...i, ...nueva } : i));
+    setDetalle(d => d && d.id === id ? { ...d, ...nueva } : d);
+  }
+
+  /** Modo demostración: lo que devolvería el servidor. */
+  function simularCambio(c: CambiosIncidencia): Partial<Incidencia> {
+    const r: Partial<Incidencia> = c.prioridad ? { prioridad: c.prioridad } : {};
+    if (c.estado === 'pendiente') return { ...r, estado: 'pendiente', atencion: null };
+    if (c.estado === 'atendido' && c.atencion) {
+      return { ...r, estado: 'atendido', atencion: { ...c.atencion, por: 'demo', fecha: new Date().toISOString() } };
+    }
+    return r;
+  }
+
+  async function confirmarAtencion(inc: Incidencia, atencion: AtencionEntrada) {
+    await guardar(inc.id, { estado: 'atendido', atencion });
+    setAtendiendo(null);
+    toast.success(`Atendida por ${atencion.responsable === 'municipalidad' ? 'la municipalidad' : atencion.entidad}`);
+  }
+
+  async function volverPendiente(inc: Incidencia) {
+    if (!window.confirm(`¿Volver a pendiente? Se borrará que la atiende ${inc.atencion ? quienAtiende(inc.atencion) : 'alguien'}.`)) return;
+    await cambioRapido(inc, { estado: 'pendiente' });
   }
 
   /** Cambio desde la fila: se refleja al instante y se revierte si el servidor lo rechaza. */
   async function cambioRapido(inc: Incidencia, cambios: CambioRapido) {
-    const previo = { prioridad: inc.prioridad, estado: inc.estado };
+    const previo = { prioridad: inc.prioridad, estado: inc.estado, atencion: inc.atencion };
+    const optimista: Partial<Incidencia> = cambios.estado === 'pendiente' ? { ...cambios, atencion: null } : cambios;
     setErrorRapido(null);
     setOcupadas(s => new Set(s).add(inc.id));
-    setDatos(prev => prev.map(i => i.id === inc.id ? { ...i, ...cambios } : i));
+    setDatos(prev => prev.map(i => i.id === inc.id ? { ...i, ...optimista } : i));
     try {
-      await guardar(inc.id, cambios.prioridad ?? previo.prioridad, cambios.estado ?? previo.estado);
+      await guardar(inc.id, cambios);
     } catch (e) {
       setDatos(prev => prev.map(i => i.id === inc.id ? { ...i, ...previo } : i));
       setErrorRapido(e instanceof Error ? e.message : 'No se pudo guardar el cambio.');
@@ -553,10 +689,28 @@ export default function GestionEmergencias() {
   }
 
   const hayFiltros = busqueda !== '' || filTipo !== 'todos' || filEst !== 'todos' || filPrio !== 'todas'
-    || soloCriticas || soloSinAtender || soloFoto;
+    || soloCriticas || soloSinAtender || soloFoto || filQuien !== 'todos';
   function limpiarFiltros() {
     setBusqueda(''); setFilTipo('todos'); setFilEst('todos'); setFilPrio('todas');
-    setSoloCriticas(false); setSoloSinAtender(false); setSoloFoto(false);
+    setSoloCriticas(false); setSoloSinAtender(false); setSoloFoto(false); setFilQuien('todos');
+  }
+  const filtrosActivos = [filTipo !== 'todos', filEst !== 'todos', filPrio !== 'todas', soloCriticas, soloSinAtender, soloFoto, filQuien !== 'todos']
+    .filter(Boolean).length;
+  // El panel edita un borrador; los filtros reales cambian solo al pulsar «Aplicar».
+  const [borrador, setBorrador] = useState<FiltrosOperador | null>(null);
+  function abrirFiltros() {
+    setBorrador({
+      estado: filEst as FiltrosOperador['estado'], prioridad: filPrio, tipo: filTipo as FiltrosOperador['tipo'],
+      orden: orden.col, criticas: soloCriticas, sinAtender: soloSinAtender, conFoto: soloFoto, quien: filQuien,
+    });
+  }
+  function aplicarFiltros() {
+    if (!borrador) return;
+    setFilEst(borrador.estado); setFilPrio(borrador.prioridad); setFilTipo(borrador.tipo);
+    setSoloCriticas(borrador.criticas); setSoloSinAtender(borrador.sinAtender); setSoloFoto(borrador.conFoto);
+    setFilQuien(borrador.quien);
+    setOrden(o => o.col === borrador.orden ? o : { col: borrador.orden, dir: 'desc' });
+    setBorrador(null);
   }
   function alternarOrden(col: ColumnaOrden) {
     setOrden(o => o.col === col ? { col, dir: o.dir === 'asc' ? 'desc' : 'asc' } : { col, dir: 'desc' });
@@ -569,13 +723,14 @@ export default function GestionEmergencias() {
     if (soloCriticas && !esCritica(i)) return false;
     if (soloSinAtender && !esPendiente(i)) return false;
     if (soloFoto && !i.con_foto) return false;
+    if (filQuien !== 'todos' && i.atencion?.responsable !== filQuien) return false;
     if (busqueda) {
       const q = busqueda.toLowerCase();
       if (!i.descripcion?.toLowerCase().includes(q) && !i.tipo.includes(q) && !i.id.includes(q)) return false;
     }
     return true;
   }).sort((a, b) => comparar(a, b, orden.col, orden.dir)),
-    [datos, filTipo, filPrio, filEst, soloCriticas, soloSinAtender, soloFoto, busqueda, orden]);
+    [datos, filTipo, filPrio, filEst, soloCriticas, soloSinAtender, soloFoto, filQuien, busqueda, orden]);
 
   // Vista «por reporte»: carga los reportes de cada incidencia visible (una sola vez por incidencia).
   const idsVisibles = filtradas.map(i => i.id).join('|');
@@ -639,6 +794,7 @@ export default function GestionEmergencias() {
 
       <div className="ge-cuerpo">
         <PanelResumen datos={datos} filPrio={filPrio} filEst={filEst} filTipo={filTipo} soloCriticas={soloCriticas}
+          filQuien={filQuien} onQuien={q => setFilQuien(f => f === q ? 'todos' : q)}
           onPrio={p => setFilPrio(f => f === p ? 'todas' : p)}
           onEstado={e => setFilEst(f => f === e ? 'todos' : e)}
           onTipo={t => setFilTipo(f => f === t ? 'todos' : t)}
@@ -649,14 +805,12 @@ export default function GestionEmergencias() {
           <div className="ge-toolbar">
             <input className="ge-search" type="search" placeholder="Buscar por descripción o tipo…" aria-label="Buscar"
               value={busqueda} onChange={e => setBusqueda(e.target.value)} />
-            <select className="ge-select-sm" value={filTipo} onChange={e => setFilTipo(e.target.value)} aria-label="Filtrar por tipo">
-              <option value="todos">Todos los tipos</option>
-              {(['inundacion', 'atoro', 'otro'] as TipoIncidencia[]).map(t => <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
-            </select>
-            <select className="ge-select-sm" value={filEst} onChange={e => setFilEst(e.target.value)} aria-label="Filtrar por estado">
-              <option value="todos">Todos los estados</option>
-              {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
-            </select>
+            <BotonFiltros activos={filtrosActivos} onClick={abrirFiltros} />
+            {hayFiltros && (
+              <button type="button" className="ge-select-sm ge-btn-ico" onClick={limpiarFiltros} title="Quitar filtros y búsqueda">
+                <FilterX size={14} /> Limpiar
+              </button>
+            )}
             <div className="ge-select-grupo" role="group" aria-label="Vista">
               <button className={`ge-sel-btn ge-btn-ico ${vista === 'lista' ? 'ge-sel-btn-on' : ''}`} onClick={() => cambiarVista('lista')}><List size={14} /> Lista</button>
               <button className={`ge-sel-btn ge-btn-ico ${vista === 'mapa' ? 'ge-sel-btn-on' : ''}`} onClick={() => cambiarVista('mapa')}><MapaIcono size={14} /> Mapa</button>
@@ -680,14 +834,6 @@ export default function GestionEmergencias() {
             <span className="ge-conteo">{total} {unidad}{total !== 1 ? 's' : ''}</span>
           </div>
 
-          {/* Filtros rápidos */}
-          <div className="ge-rapidos" role="group" aria-label="Filtros rápidos">
-            <button type="button" className={`ge-rapido ${soloCriticas ? 'ge-rapido-on' : ''}`} aria-pressed={soloCriticas} onClick={() => setSoloCriticas(v => !v)}><Flame size={13} /> Críticas</button>
-            <button type="button" className={`ge-rapido ${soloSinAtender ? 'ge-rapido-on' : ''}`} aria-pressed={soloSinAtender} onClick={() => setSoloSinAtender(v => !v)}><Clock size={13} /> Sin derivar</button>
-            <button type="button" className={`ge-rapido ${soloFoto ? 'ge-rapido-on' : ''}`} aria-pressed={soloFoto} onClick={() => setSoloFoto(v => !v)}><Camera size={13} /> Con foto</button>
-            {hayFiltros && <button type="button" className="ge-rapido ge-rapido-limpiar" onClick={limpiarFiltros}><FilterX size={13} /> Limpiar filtros</button>}
-          </div>
-
           {error && <p role="alert" className="ge-empty" style={{ color: '#dc2626' }}>{error}</p>}
           {errorRapido && <p role="alert" className="ge-aviso-error">{errorRapido}</p>}
           {cargando && !error && <p className="ge-empty">Cargando incidencias…</p>}
@@ -697,7 +843,8 @@ export default function GestionEmergencias() {
                 <MapaIncidencias incidencias={filtradas} cargando={cargando} seleccionada={seleccionada}
                   onSeleccionar={setSeleccionada} onVerDetalle={setDetalle} />
               </div>
-              {detalle && <PanelDetalle key={detalle.id} variante="lateral" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
+              {detalle && <PanelDetalle key={detalle.id} variante="lateral" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar}
+                onAtender={() => setAtendiendo(detalle)} onVolverPendiente={() => void volverPendiente(detalle)} />}
             </div>
           ) : agrupar === 'reportes' ? (
             <div className="ge-tabla-wrapper">
@@ -736,7 +883,7 @@ export default function GestionEmergencias() {
                 <tbody>
                   {filtradas.map(i => (
                     <FilaIncidencia key={i.id} inc={i} ocupada={ocupadas.has(i.id)} nueva={recientes.has(i.id)}
-                      onDetalle={() => setDetalle(i)} onCambio={c => void cambioRapido(i, c)} />
+                      onDetalle={() => setDetalle(i)} onCambio={c => void cambioRapido(i, c)} onAtender={() => setAtendiendo(i)} />
                   ))}
                 </tbody>
               </table>
@@ -748,8 +895,19 @@ export default function GestionEmergencias() {
 
       <Toaster position="top-right" richColors closeButton visibleToasts={4} />
 
+      {atendiendo && (
+        <ModalAtencion key={atendiendo.id} inc={atendiendo} onCerrar={() => setAtendiendo(null)}
+          onConfirmar={a => confirmarAtencion(atendiendo, a)} />
+      )}
+
+      <PanelFiltros abierto={borrador !== null} onCerrar={() => setBorrador(null)}
+        onRestablecer={() => setBorrador(FILTROS_INICIALES)} onAplicar={aplicarFiltros}>
+        {borrador && <ContenidoFiltros f={borrador} set={c => setBorrador(b => b && { ...b, ...c })} />}
+      </PanelFiltros>
+
       {/* Modal (vista de lista). En la vista de mapa el detalle va en el panel lateral. */}
-      {detalle && vista === 'lista' && <PanelDetalle key={detalle.id} variante="modal" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
+      {detalle && vista === 'lista' && <PanelDetalle key={detalle.id} variante="modal" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar}
+                onAtender={() => setAtendiendo(detalle)} onVolverPendiente={() => void volverPendiente(detalle)} />}
     </div>
   );
 }

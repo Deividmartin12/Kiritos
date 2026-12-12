@@ -132,7 +132,7 @@ def test_tipos_por_defecto_de_servidor():
         "pedir_ubicacion": PedirUbicacion(texto="x"),
         "resumen": Resumen(texto="x"),
         "guardado": Guardado(
-            texto="x", incidencia_id="i", estado="derivado", tipo_incidencia="otro",
+            texto="x", incidencia_id="i", estado="atendido", tipo_incidencia="otro",
             severidad="media",
         ),
         "url_subida": UrlSubida(

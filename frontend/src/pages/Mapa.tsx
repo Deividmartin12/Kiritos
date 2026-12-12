@@ -6,7 +6,6 @@ import { useMemo, useState } from 'react';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
 import IconoTipo from '../components/IconoTipo';
 import PanelChat from '../features/chat/PanelChat';
-import TarjetaContactos from '../features/contactos/TarjetaContactos';
 import MenuMunicipalidad from '../components/MenuMunicipalidad';
 import type { UbicacionChat } from '../types';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
@@ -211,16 +210,6 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
 
       <div className={`km-panel-body ${abierto ? '' : 'km-panel-body-hidden'}`}>
         <CercaDeMi cerca={cerca} total={incidencias.length} />
-        <div className="km-seccion">
-          {/* Con una incidencia elegida, los números para ese tipo y lugar; si no, los generales. */}
-          <TarjetaContactos
-            compacta
-            tipo={sel?.tipo ?? 'otro'}
-            severidad={sel?.severidad}
-            ubicacion={sel ? { lat: sel.lat, lon: sel.lon } : cerca.ubicacion}
-            titulo={sel ? `Números para: ${ETIQUETA_TIPO[sel.tipo]}` : 'Números de emergencia'}
-          />
-        </div>
         <Leyenda />
         <Filtros filtros={filtros} setFiltros={setFiltros} />
 

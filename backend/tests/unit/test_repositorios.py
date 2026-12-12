@@ -10,7 +10,7 @@ from common.agrupacion import (
     crear_incidencia,
     elegir_incidencia,
 )
-from common.models import Clasificacion, Reporte
+from common.models import Atencion, Clasificacion, Reporte
 from common.repositorios._dynamo import ConflictoDeEscritura, a_iso
 from common.repositorios.incidencias import RepositorioIncidencias
 from common.repositorios.reportes import RepositorioReportes
@@ -132,13 +132,23 @@ def test_buscar_candidatas_filtra_estado_tiempo_tipo_y_lejania(incidencias):
     _crear(incidencias, "otro_tipo", tipo="atoro")
     _crear(incidencias, "vieja", fecha=AHORA - timedelta(hours=10))
     _crear(incidencias, "lejos", lat=norte(5000))
-    derivada = _crear(incidencias, "derivada", lat=norte(20))
-    incidencias.actualizar(derivada.model_copy(update={"estado": "derivado"}), 1)
+    atendida = _crear(incidencias, "atendida", lat=norte(20))
+    incidencias.actualizar(
+        atendida.model_copy(
+            update={
+                "estado": "atendido",
+                "atencion": Atencion(responsable="municipalidad", por="staff", fecha=AHORA),
+            }
+        ),
+        1,
+    )
 
     claves = claves_de_busqueda(LAT, LON, P)
     encontradas = incidencias.buscar_candidatas(claves, AHORA - P.ventana, tipo="inundacion")
-    # Una derivada sigue abierta: tambien es candidata.
-    assert {r.incidencia.id for r in encontradas} == {"ok", "derivada"}
+    # Una atendida sigue abierta: tambien es candidata, y se lee con quien la atiende.
+    assert {r.incidencia.id for r in encontradas} == {"ok", "atendida"}
+    [leida] = [r.incidencia for r in encontradas if r.incidencia.id == "atendida"]
+    assert leida.atencion.responsable == "municipalidad"
 
 
 def test_buscar_candidatas_no_repite_incidencias(incidencias):

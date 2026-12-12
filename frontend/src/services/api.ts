@@ -1,6 +1,6 @@
 /** Cliente HTTP de la API REST. Rutas: /publico (abierta), /admin (grupo municipalidad). */
 import { config, hayCognito } from '../config';
-import type { EstadoIncidencia, Incidencia, PrioridadNivel, Reporte } from '../types';
+import type { Atencion, EstadoIncidencia, Incidencia, PrioridadNivel, Reporte } from '../types';
 import { leerToken } from './cognito';
 
 export class ErrorApi extends Error {
@@ -47,6 +47,15 @@ export interface LugarEncontrado {
   tipo: string;
 }
 
+/** `por` y `fecha` de la atención los pone el servidor. */
+export type AtencionEntrada = Pick<Atencion, 'responsable' | 'entidad' | 'nota'>;
+
+export interface CambiosIncidencia {
+  estado?: EstadoIncidencia;
+  prioridad?: PrioridadNivel;
+  atencion?: AtencionEntrada;
+}
+
 export interface DetalleIncidencia {
   incidencia: Incidencia;
   reportes: Reporte[];
@@ -67,6 +76,7 @@ export const api = {
   listarAdmin: () => pedir<Incidencia[]>('GET', '/admin/incidencias?limite=200', undefined, true),
   detalleAdmin: (id: string) =>
     pedir<DetalleIncidencia>('GET', `/admin/incidencias/${encodeURIComponent(id)}`, undefined, true),
-  actualizarIncidencia: (id: string, cambios: { estado?: EstadoIncidencia; prioridad?: PrioridadNivel }) =>
+  /** Marcarla `atendido` exige `atencion`; volver a `pendiente` la borra. */
+  actualizarIncidencia: (id: string, cambios: CambiosIncidencia) =>
     pedir<Incidencia>('PATCH', `/admin/incidencias/${encodeURIComponent(id)}`, cambios, true),
 };

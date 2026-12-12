@@ -2,14 +2,16 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Tipo = Literal["inundacion", "atoro", "otro"]
 Severidad = Literal["baja", "media", "alta"]
 Prioridad = Literal["baja", "media", "alta"]
-# pendiente: la municipalidad aun no la atiende. derivado: se envio a la institucion que
-# corresponde (Bomberos, Defensa Civil, serenazgo...). Los dos siguen abiertos.
-EstadoIncidencia = Literal["pendiente", "derivado"]
+# pendiente: nadie la atiende todavia. atendido: la atiende la municipalidad o un tercero
+# (Bomberos, Defensa Civil, serenazgo...), ver `Atencion`. Los dos siguen abiertos.
+EstadoIncidencia = Literal["pendiente", "atendido"]
+# Quien atiende una incidencia: la propia municipalidad o una entidad externa.
+ResponsableAtencion = Literal["municipalidad", "tercero"]
 TipoIdentidad = Literal["invitado", "cuenta"]
 Paso = Literal[
     "inicio", "ubicacion", "foto", "clasificando", "cercanos", "confirmacion", "guardado"
@@ -51,6 +53,26 @@ class Reporte(BaseModel):
     fecha: datetime
 
 
+class Atencion(BaseModel):
+    """Quien atiende una incidencia. Lo registra el personal al marcarla `atendido`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    responsable: ResponsableAtencion
+    # Solo con `tercero`: la entidad que la atiende (por ejemplo "Bomberos Cía. N.º 27").
+    entidad: str | None = Field(default=None, min_length=1, max_length=100)
+    nota: str | None = Field(default=None, max_length=500)
+    # Identidad del trabajador que la registro (auditoria). No se publica.
+    por: str
+    fecha: datetime
+
+    @model_validator(mode="after")
+    def _entidad_solo_con_tercero(self):
+        if (self.responsable == "tercero") != (self.entidad is not None):
+            raise ValueError("Un tercero exige `entidad`; la municipalidad no la lleva")
+        return self
+
+
 class Incidencia(BaseModel):
     """Caso agrupado que se dibuja en el mapa (contracts/incidencia.schema.json)."""
 
@@ -69,6 +91,14 @@ class Incidencia(BaseModel):
     estado: EstadoIncidencia
     creada: datetime
     ultimo_reporte: datetime
+    # Solo en `atendido`: quien la atiende. Interno: la API publica no lo devuelve.
+    atencion: Atencion | None = None
+
+    @model_validator(mode="after")
+    def _atencion_solo_si_atendida(self):
+        if (self.estado == "atendido") != (self.atencion is not None):
+            raise ValueError("Una incidencia `atendido` exige `atencion`, y solo ella la lleva")
+        return self
 
 
 

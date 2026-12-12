@@ -37,9 +37,9 @@ Principio: la **descripción es obligatoria** y la **foto es opcional**. Nunca p
 
 ## Estado inicial de la incidencia
 
-Hay dos estados: `pendiente` (la municipalidad aún no la atiende) y `derivado` (la envió a la institución que corresponde: Bomberos, Defensa Civil, serenazgo, etc.).
+Hay dos estados: `pendiente` (nadie la atiende todavía) y `atendido` (la atiende la propia municipalidad o un tercero: Bomberos, Defensa Civil, serenazgo, etc.). Al marcarla atendida, el personal registra quién la atiende.
 
-Toda incidencia nueva empieza `pendiente`, sin importar la foto, la confianza del modelo o quién reporta: derivarla lo decide siempre el personal. Un reporte que se suma a una incidencia no cambia su estado. Las dos siguen abiertas: los reportes nuevos de la zona se suman a ellas y aparecen en el mapa público.
+Toda incidencia nueva empieza `pendiente`, sin importar la foto, la confianza del modelo o quién reporta: marcarla atendida lo decide siempre el personal. Un reporte que se suma a una incidencia no cambia su estado. Las dos siguen abiertas: los reportes nuevos de la zona se suman a ellas y aparecen en el mapa público.
 
 Una incidencia de severidad alta sin foto se muestra al personal con la marca "sin evidencia".
 

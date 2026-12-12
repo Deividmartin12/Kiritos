@@ -4,8 +4,19 @@ export type TipoIncidencia = 'inundacion' | 'atoro' | 'otro';
 export type Severidad      = 'baja' | 'media' | 'alta';
 export type PrioridadNivel = 'baja' | 'media' | 'alta';
 export type EstadoIncidencia =
-  | 'pendiente'   // la municipalidad aún no la atiende
-  | 'derivado';   // se envió a la institución que corresponde (sigue abierta)
+  | 'pendiente'   // nadie la atiende todavía
+  | 'atendido';   // la atiende la municipalidad o un tercero (ver `atencion`); sigue abierta
+
+/** Quién atiende una incidencia `atendido`. Solo lo ve el personal. */
+export interface Atencion {
+  responsable: 'municipalidad' | 'tercero';
+  /** Solo con `tercero`: la entidad que la atiende. */
+  entidad?: string | null;
+  nota?: string | null;
+  /** Identidad del trabajador que la registró (auditoría). */
+  por: string;
+  fecha: string;   // ISO date-time
+}
 
 // ─── Clasificación (salida de Bedrock) ───────────────────────────────────────
 
@@ -35,6 +46,8 @@ export interface Incidencia {
   creada:        string;         // ISO date-time
   ultimo_reporte: string;        // ISO date-time
   descripcion?:  string;         // resumen textual opcional
+  /** Solo en `atendido` y solo en la API del personal. */
+  atencion?:     Atencion | null;
 }
 
 // ─── Reporte individual ───────────────────────────────────────────────────────
@@ -76,8 +89,6 @@ export interface MensajeChat {
   /** Con `pideUbicacion`: el servidor admite que se marque el punto en el mapa. */
   permiteMapa?: boolean;
   tono?: 'error' | 'exito' | 'resumen';
-  /** Mostrar los números de emergencia recomendados para esta incidencia. */
-  contactos?: { tipo: TipoIncidencia; severidad: Severidad; ubicacion?: { lat: number; lon: number } };
   timestamp:  Date;
 }
 

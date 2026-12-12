@@ -1,291 +1,397 @@
 /**
- * Dashboard.tsx — Pantalla 4 (ruta /admin)
- * RF12: totales y distribución por prioridad
- * RF13: gráficos SVG (barras y dona) sin librería externa
- * RF14: filtros por categoría, prioridad, estado
- * RF15: incidentes recientes y zonas con mayor concentración
+ * Dashboard.tsx — ruta /municipalidad/dashboard
+ * Resumen de toda la gestión: indicadores, evolución, atención pendiente, tipos, zonas y la
+ * lista de incidencias que esperan ser atendidas. Los filtros afectan a todo el tablero.
  */
-import { useMemo, useState } from 'react';
-import { hayCognito } from '../config';
+import {
+  ArrowUpRight, CircleCheck, Clock, Info, LayoutDashboard, Lightbulb, ListChecks, LogOut,
+  MapPin, RefreshCw, TriangleAlert, Users,
+} from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import IconoTipo from '../components/IconoTipo';
-import { useAuth } from '../features/auth/contextoAuth';
+import PanelFiltros, { BotonFiltros, ListaRadio, Segmentado, SeccionFiltro } from '../components/filtros/PanelFiltros';
+import { hayCognito } from '../config';
+import { RUTA_GESTION, useAuth } from '../features/auth/contextoAuth';
+import { Bloques, GraficoArea, GraficoDona, Medidor } from '../features/dashboard/Graficos';
+import {
+  duracion, minutosATexto, pct, PRIORIDADES, RANGOS, requierenAtencion, resumir, serieNuevas, TIPOS, zonasPrincipales,
+  type Rango,
+} from '../features/dashboard/metricas';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
-import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
+import type { EstadoIncidencia, PrioridadNivel, TipoIncidencia } from '../types';
 import './dashboard.css';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+const PRIORIDAD_CORTA: Record<PrioridadNivel, string> = { alta: 'Alta', media: 'Media', baja: 'Baja' };
+const COLOR_TIPO: Record<TipoIncidencia, string> = { inundacion: '#2563EB', atoro: '#F59E0B', otro: '#8B5CF6' };
 
-function tiempoCorto(iso: string) {
-  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (m < 1) return 'ahora';
-  if (m < 60) return `${m}m`;
-  return `${Math.floor(m/60)}h`;
+// ─── Panel de filtros ─────────────────────────────────────────────────────────
+
+interface FiltrosDashboard {
+  tipo: TipoIncidencia | 'todos';
+  prioridad: PrioridadNivel | 'todos';
+  estado: EstadoIncidencia | 'todos';
 }
 
-// ─── Gráfico de barras SVG ────────────────────────────────────────────────────
+const FILTROS_INICIALES: FiltrosDashboard = { tipo: 'todos', prioridad: 'todos', estado: 'todos' };
 
-function GraficaBarras({ datos }: { datos: { label: string; valor: number; color: string }[] }) {
-  const max = Math.max(...datos.map(d => d.valor), 1);
-  const W = 280; const H = 110; const barW = 50; const gap = (W - datos.length * barW) / (datos.length + 1);
+function ContenidoFiltros({ f, set }: { f: FiltrosDashboard; set: (c: Partial<FiltrosDashboard>) => void }) {
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-label="Gráfico de barras">
-      {datos.map((d, i) => {
-        const h = Math.round((d.valor / max) * 80);
-        const x = gap + i * (barW + gap);
-        return (
-          <g key={d.label}>
-            <rect x={x} y={H - 24 - h} width={barW} height={h} rx="5" fill={d.color} opacity=".85"/>
-            <text x={x + barW/2} y={H - 24 - h - 5} textAnchor="middle" fontSize="12" fontWeight="700" fill={d.color}>{d.valor}</text>
-            <text x={x + barW/2} y={H - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>
-          </g>
-        );
-      })}
-    </svg>
+    <>
+      <SeccionFiltro>
+        <Segmentado etiqueta="Estado" valor={f.estado} onCambio={(estado) => set({ estado })} opciones={[
+          { valor: 'todos', etiqueta: 'Todos' },
+          ...(Object.keys(ETIQUETA_ESTADO) as EstadoIncidencia[]).map((e) => ({ valor: e, etiqueta: ETIQUETA_ESTADO[e] })),
+        ]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Prioridad">
+        <Segmentado etiqueta="Prioridad" valor={f.prioridad} onCambio={(prioridad) => set({ prioridad })} opciones={[
+          { valor: 'todos', etiqueta: 'Todas' },
+          ...PRIORIDADES.map((p) => ({ valor: p, etiqueta: PRIORIDAD_CORTA[p], color: COLOR_PRIORIDAD[p] })),
+        ]} />
+      </SeccionFiltro>
+      <SeccionFiltro titulo="Tipo de emergencia">
+        <ListaRadio nombre="db-tipo" valor={f.tipo} onCambio={(tipo) => set({ tipo })} opciones={[
+          { valor: 'todos', etiqueta: 'Todos los tipos' },
+          ...TIPOS.map((t) => ({ valor: t, etiqueta: ETIQUETA_TIPO[t], color: COLOR_TIPO[t], icono: <IconoTipo tipo={t} size={14} /> })),
+        ]} />
+      </SeccionFiltro>
+    </>
   );
 }
 
-// ─── Gráfico de dona SVG ──────────────────────────────────────────────────────
-
-function GraficaDona({ segmentos }: { segmentos: { label: string; valor: number; color: string }[] }) {
-  const total = segmentos.reduce((s, d) => s + d.valor, 0) || 1;
-  const R = 44; const r = 26; const cx = 55; const cy = 55;
-  let angulo = -Math.PI / 2;
-  const arcos = segmentos.map(d => {
-    const theta = (d.valor / total) * 2 * Math.PI;
-    const x1 = cx + R * Math.cos(angulo);
-    const y1 = cy + R * Math.sin(angulo);
-    angulo += theta;
-    const x2 = cx + R * Math.cos(angulo);
-    const y2 = cy + R * Math.sin(angulo);
-    const x3 = cx + r * Math.cos(angulo);
-    const y3 = cy + r * Math.sin(angulo);
-    const x4 = cx + r * Math.cos(angulo - theta);
-    const y4 = cy + r * Math.sin(angulo - theta);
-    const large = theta > Math.PI ? 1 : 0;
-    return { d: `M${x1},${y1} A${R},${R} 0 ${large},1 ${x2},${y2} L${x3},${y3} A${r},${r} 0 ${large},0 ${x4},${y4} Z`, color: d.color, label: d.label, valor: d.valor };
-  });
-  return (
-    <svg width="110" height="110" viewBox="0 0 110 110" aria-label="Gráfico de dona">
-      {arcos.map((a, i) => <path key={i} d={a.d} fill={a.color} opacity=".90"/>)}
-      <text x={cx} y={cy + 4} textAnchor="middle" fontSize="13" fontWeight="700" fill="#142B4A">{total}</text>
-      <text x={cx} y={cy + 16} textAnchor="middle" fontSize="9" fill="#94a3b8">total</text>
-    </svg>
-  );
+function Chip({ tono, children }: { tono: 'rojo' | 'naranja' | 'verde' | 'gris'; children: ReactNode }) {
+  return <span className={`db-chip db-chip-${tono}`}>{children}</span>;
 }
 
-// ─── Zonas con mayor concentración ───────────────────────────────────────────
-
-function ZonasConcentracion({ incidencias }: { incidencias: Incidencia[] }) {
-  // Agrupa por geohash y suma personas
-  const grupos: Record<string, { incidencias: Incidencia[]; total_personas: number; prioridad_max: PrioridadNivel }> = {};
-  for (const inc of incidencias) {
-    if (!grupos[inc.geohash]) grupos[inc.geohash] = { incidencias: [], total_personas: 0, prioridad_max: 'baja' };
-    grupos[inc.geohash].incidencias.push(inc);
-    grupos[inc.geohash].total_personas += inc.num_personas;
-    const orden: PrioridadNivel[] = ['alta','media','baja'];
-    if (orden.indexOf(inc.prioridad) < orden.indexOf(grupos[inc.geohash].prioridad_max))
-      grupos[inc.geohash].prioridad_max = inc.prioridad;
-  }
-  const zonas = Object.entries(grupos)
-    .map(([gh, g]) => ({ geohash: gh, ...g }))
-    .sort((a, b) => b.total_personas - a.total_personas)
-    .slice(0, 5);
-
+function Nota({ tono, children }: { tono: 'alerta' | 'ok' | 'info'; children: ReactNode }) {
+  const Icono = tono === 'alerta' ? TriangleAlert : tono === 'ok' ? CircleCheck : Info;
   return (
-    <div className="db-card db-card-full">
-      <h3 className="db-card-titulo">Zonas con mayor concentración (RF15)</h3>
-      <div className="db-zonas-lista">
-        {zonas.map((z, i) => (
-          <div key={z.geohash} className="db-zona-item">
-            <span className="db-zona-rank" style={{ background: COLOR_PRIORIDAD[z.prioridad_max] }}>{i+1}</span>
-            <div className="db-zona-info">
-              <span className="db-zona-geo">Sector {z.geohash}</span>
-              <span className="db-zona-inc">{z.incidencias.length} incidencia{z.incidencias.length>1?'s':''}</span>
-            </div>
-            <div className="db-zona-personas">
-              <span style={{ color: COLOR_PRIORIDAD[z.prioridad_max], fontWeight: 700 }}>👥 {z.total_personas}</span>
-              <span className="db-zona-prioridad" style={{ color: COLOR_PRIORIDAD[z.prioridad_max] }}>prioridad {z.prioridad_max}</span>
-            </div>
-            <div className="db-zona-barra-wrap">
-              <div className="db-zona-barra" style={{ width: `${Math.min(100, (z.total_personas/40)*100)}%`, background: COLOR_PRIORIDAD[z.prioridad_max] }} />
-            </div>
-          </div>
-        ))}
-      </div>
+    <div className={`db-nota db-nota-${tono}`}>
+      <Icono size={15} aria-hidden="true" />
+      <p>{children}</p>
     </div>
   );
 }
-
-// ─── Tabla de recientes ───────────────────────────────────────────────────────
-
-function TablaRecientes({ incidencias }: { incidencias: Incidencia[] }) {
-  const recientes = [...incidencias].sort((a, b) => new Date(b.ultimo_reporte).getTime() - new Date(a.ultimo_reporte).getTime()).slice(0, 8);
-  return (
-    <div className="db-card db-card-full">
-      <h3 className="db-card-titulo">Incidentes recientes (RF15)</h3>
-      <div className="db-recientes-tabla-wrap">
-        <table className="db-tabla">
-          <thead>
-            <tr>
-              <th>Tipo</th><th>Prioridad</th><th>Estado</th><th>Personas</th><th>Descripción</th><th>Actualización</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recientes.map(i => (
-              <tr key={i.id} className="db-tr">
-                <td><span className="db-tipo-icono"><IconoTipo tipo={i.tipo} size={14} /></span> <span style={{ color: COLOR_PRIORIDAD[i.prioridad], fontWeight:600 }}>{ETIQUETA_TIPO[i.tipo]}</span></td>
-                <td><span className="db-badge" style={{ background:`${COLOR_PRIORIDAD[i.prioridad]}18`, color:COLOR_PRIORIDAD[i.prioridad], border:`1px solid ${COLOR_PRIORIDAD[i.prioridad]}45` }}>{ETIQUETA_PRIORIDAD[i.prioridad]}</span></td>
-                <td><span style={{ color: COLOR_ESTADO[i.estado], fontWeight:600 }}>{ETIQUETA_ESTADO[i.estado]}</span></td>
-                <td style={{ textAlign:'center', fontWeight:600 }}>{i.num_personas}</td>
-                <td className="db-td-desc">{i.descripcion ?? '—'}</td>
-                <td style={{ color:'#94a3b8', whiteSpace:'nowrap' }}>{tiempoCorto(i.ultimo_reporte)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-// ─── Página ───────────────────────────────────────────────────────────────────
 
 export default function Dashboard() {
-  const { todas, cargando, error } = useIncidencias('admin');
+  const { todas, cargando, error, recargar } = useIncidencias('admin');
   const { cerrarSesion } = useAuth();
-  const [filTipo,  setFilTipo]  = useState('todos');
-  const [filPrio,  setFilPrio]  = useState('todos');
-  const [filEst,   setFilEst]   = useState('todos');
+  const [filTipo, setFilTipo] = useState<TipoIncidencia | 'todos'>('todos');
+  const [filPrio, setFilPrio] = useState<PrioridadNivel | 'todos'>('todos');
+  const [filEst, setFilEst] = useState<EstadoIncidencia | 'todos'>('todos');
+  // El panel de filtros edita un borrador; los filtros reales cambian solo al pulsar «Aplicar».
+  const [borrador, setBorrador] = useState<FiltrosDashboard | null>(null);
+  const [rango, setRango] = useState<Rango>('6h');
+  const [ahora, setAhora] = useState(() => Date.now());
 
-  const datos = useMemo(() => {
-    return todas.filter(i => {
-      if (filTipo !== 'todos' && i.tipo !== filTipo) return false;
-      if (filPrio !== 'todos' && i.prioridad !== filPrio) return false;
-      if (filEst  !== 'todos' && i.estado !== filEst) return false;
-      return true;
-    });
-  }, [todas, filTipo, filPrio, filEst]);
+  // Los tiempos relativos ("lleva 40 min") se actualizan cada minuto.
+  useEffect(() => {
+    const t = setInterval(() => setAhora(Date.now()), 60_000);
+    return () => clearInterval(t);
+  }, []);
 
-  // KPIs
-  const total     = datos.length;
-  const alta      = datos.filter(i => i.prioridad === 'alta').length;
-  const media     = datos.filter(i => i.prioridad === 'media').length;
-  const baja      = datos.filter(i => i.prioridad === 'baja').length;
-  const pendientes = datos.filter(i => i.estado === 'pendiente').length;
-  const derivadas  = datos.filter(i => i.estado === 'derivado').length;
-  const conFoto   = datos.filter(i => i.con_foto).length;
-  const totalPers = datos.reduce((s, i) => s + i.num_personas, 0);
+  async function actualizar() {
+    await recargar();
+    setAhora(Date.now());
+  }
 
-  const datosPrioridad = [
-    { label: 'Alta',  valor: alta,  color: COLOR_PRIORIDAD.alta  },
-    { label: 'Media', valor: media, color: COLOR_PRIORIDAD.media },
-    { label: 'Baja',  valor: baja,  color: COLOR_PRIORIDAD.baja  },
-  ];
-  const datosEstado = [
-    { label: 'Pendiente', valor: pendientes, color: COLOR_ESTADO.pendiente },
-    { label: 'Derivado',  valor: derivadas,  color: COLOR_ESTADO.derivado },
-  ];
-  const datosTipo = [
-    { label: 'Inund.',    valor: datos.filter(i=>i.tipo==='inundacion').length, color: '#3b82f6' },
-    { label: 'Atoro',     valor: datos.filter(i=>i.tipo==='atoro').length,      color: '#f59e0b' },
-    { label: 'Otro',      valor: datos.filter(i=>i.tipo==='otro').length,       color: '#8b5cf6' },
-  ];
+  const datos = useMemo(
+    () => todas.filter((i) =>
+      (filTipo === 'todos' || i.tipo === filTipo) &&
+      (filPrio === 'todos' || i.prioridad === filPrio) &&
+      (filEst === 'todos' || i.estado === filEst)),
+    [todas, filTipo, filPrio, filEst],
+  );
+  const r = useMemo(() => resumir(datos, ahora), [datos, ahora]);
+  const serie = useMemo(() => serieNuevas(datos, rango, ahora), [datos, rango, ahora]);
+  const atencion = useMemo(() => requierenAtencion(datos), [datos]);
+  const zonas = useMemo(() => zonasPrincipales(datos), [datos]);
+
+  const nuevasEnRango = serie.reduce((s, p) => s + p.valor, 0);
+  const maxMatriz = Math.max(1, ...TIPOS.flatMap((t) => PRIORIDADES.map((p) => r.matriz[t][p])));
+  const tipoTop = TIPOS.reduce((a, b) => (r.porTipo[b] > r.porTipo[a] ? b : a), TIPOS[0]);
+  const celdaTop = TIPOS.flatMap((t) => PRIORIDADES.map((p) => ({ t, p, n: r.matriz[t][p] }))).sort((a, b) => b.n - a.n)[0];
+  const pctAtendidas = pct(r.atendidas, r.total);
+  const hayFiltros = filTipo !== 'todos' || filPrio !== 'todos' || filEst !== 'todos';
+  const filtrosActivos = [filTipo, filPrio, filEst].filter((v) => v !== 'todos').length;
+
+  function aplicarFiltros() {
+    if (borrador) { setFilTipo(borrador.tipo); setFilPrio(borrador.prioridad); setFilEst(borrador.estado); }
+    setBorrador(null);
+  }
+
+  // Mensaje principal: lo más urgente primero.
+  const destacado = r.altaPendientes.length > 0
+    ? {
+      texto: <>Hay <mark>{r.altaPendientes.length}</mark> incidencia{r.altaPendientes.length > 1 ? 's' : ''} de prioridad alta sin atender. La más antigua espera desde hace {duracion(r.altaPendientes[0].creada, ahora)}.</>,
+    }
+    : zonas[0]
+      ? { texto: <>La zona con más reportes es el sector <mark>{zonas[0].sector}</mark>: {zonas[0].personas} personas en {zonas[0].incidencias} incidencia{zonas[0].incidencias > 1 ? 's' : ''}.</> }
+      : { texto: <>No hay incidencias abiertas con los filtros actuales.</> };
 
   return (
     <div className="db-pagina">
-      {/* Header */}
-      <header className="db-header">
-        <div className="db-header-id">
-          <div className="db-logo">
-            <svg width="22" height="22" viewBox="0 0 48 48" fill="none">
-              <circle cx="24" cy="24" r="24" fill="#2563EB"/>
-              <text x="24" y="31" textAnchor="middle" fontSize="20" fontWeight="bold" fill="white" fontFamily="system-ui">K</text>
-            </svg>
-          </div>
-          <div>
-            <span className="db-titulo">Dashboard de Autoridad</span>
-            <span className="db-sub">Kiritos · Perú</span>
-          </div>
+      {/* ── Barra superior ── */}
+      <header className="db-barra">
+        <div className="db-marca">
+          <span className="db-logo" aria-hidden="true">K</span>
+          <span className="db-marca-nombre">Kiritos</span>
         </div>
-        <div className="db-header-nav">
-          <a href="/municipalidad/gestion" className="db-nav-link">Gestión</a>
+        <nav className="db-nav" aria-label="Secciones">
+          <span className="db-nav-item db-nav-activo" aria-current="page"><LayoutDashboard size={15} /> Resumen</span>
+          <Link to={RUTA_GESTION} className="db-nav-item"><ListChecks size={15} /> Gestión</Link>
+        </nav>
+        <div className="db-barra-acciones">
+          <button className="db-icono-btn" onClick={() => void actualizar()} disabled={cargando} aria-label="Actualizar datos" title="Actualizar">
+            <RefreshCw size={16} className={cargando ? 'db-girando' : undefined} />
+          </button>
           {hayCognito && (
-            <button className="db-nav-link" onClick={() => void cerrarSesion()} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-              Salir
+            <button className="db-icono-btn" onClick={() => void cerrarSesion()} aria-label="Cerrar sesión" title="Cerrar sesión">
+              <LogOut size={16} />
             </button>
           )}
         </div>
       </header>
-      {error && <p role="alert" style={{ color: '#dc2626', padding: '8px 20px' }}>{error}</p>}
-      {cargando && !error && <p style={{ padding: '8px 20px' }}>Cargando incidencias…</p>}
 
-      {/* Filtros RF14 */}
-      <div className="db-filtros">
-        <span className="db-filtros-label">Filtros (RF14):</span>
-        <select className="db-sel" value={filTipo} onChange={e=>setFilTipo(e.target.value)}>
-          <option value="todos">Todos los tipos</option>
-          {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t=><option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
-        </select>
-        <select className="db-sel" value={filPrio} onChange={e=>setFilPrio(e.target.value)}>
-          <option value="todos">Todas las prioridades</option>
-          {(['alta','media','baja'] as PrioridadNivel[]).map(p=><option key={p} value={p}>{ETIQUETA_PRIORIDAD[p]}</option>)}
-        </select>
-        <select className="db-sel" value={filEst} onChange={e=>setFilEst(e.target.value)}>
-          <option value="todos">Todos los estados</option>
-          {Object.entries(ETIQUETA_ESTADO).map(([v,l])=><option key={v} value={v}>{l}</option>)}
-        </select>
-        <span className="db-fil-resultado">{total} incidencia{total!==1?'s':''}</span>
-      </div>
-
-      {/* Contenido */}
-      <div className="db-scroll">
-        {/* KPIs RF12 */}
-        <div className="db-kpis">
-          <div className="db-kpi db-kpi-total"><span className="db-kpi-n">{total}</span><span className="db-kpi-l">Total emergencias</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_PRIORIDAD.alta}` }}><span className="db-kpi-n" style={{ color:COLOR_PRIORIDAD.alta }}>{alta}</span><span className="db-kpi-l">Alta prioridad</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_PRIORIDAD.media}` }}><span className="db-kpi-n" style={{ color:COLOR_PRIORIDAD.media }}>{media}</span><span className="db-kpi-l">Media prioridad</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_PRIORIDAD.baja}` }}><span className="db-kpi-n" style={{ color:COLOR_PRIORIDAD.baja }}>{baja}</span><span className="db-kpi-l">Baja prioridad</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_ESTADO.pendiente}` }}><span className="db-kpi-n" style={{ color:COLOR_ESTADO.pendiente }}>{pendientes}</span><span className="db-kpi-l">Pendientes</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_ESTADO.derivado}` }}><span className="db-kpi-n" style={{ color:COLOR_ESTADO.derivado }}>{derivadas}</span><span className="db-kpi-l">Derivadas</span></div>
-          <div className="db-kpi"><span className="db-kpi-n">{totalPers}</span><span className="db-kpi-l">Personas afectadas</span></div>
-          <div className="db-kpi"><span className="db-kpi-n">{conFoto}</span><span className="db-kpi-l">Con fotografía</span></div>
+      <main className="db-scroll">
+        {/* ── Título y filtros ── */}
+        <div className="db-titulo-fila">
+          <div>
+            <h1 className="db-titulo">Resumen de emergencias</h1>
+            <p className="db-subtitulo">
+              Actualizado a las {new Date(ahora).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false })}
+              {hayFiltros && ' · con filtros'}
+            </p>
+          </div>
+          <div className="db-filtros">
+            {hayFiltros && (
+              <button type="button" className="db-limpiar" onClick={() => { setFilTipo('todos'); setFilPrio('todos'); setFilEst('todos'); }}>
+                Limpiar
+              </button>
+            )}
+            <BotonFiltros activos={filtrosActivos} onClick={() => setBorrador({ tipo: filTipo, prioridad: filPrio, estado: filEst })} />
+          </div>
         </div>
 
-        {/* Gráficos RF13 */}
-        <div className="db-graficos">
-          <div className="db-card">
-            <h3 className="db-card-titulo">Distribución por prioridad</h3>
-            <div className="db-grafico-centro">
-              <GraficaDona segmentos={datosPrioridad} />
-              <div className="db-leyenda-dona">
-                {datosPrioridad.map(d=>(
-                  <div key={d.label} className="db-leyenda-item">
-                    <span className="db-leyenda-punto" style={{ background:d.color }}/>
-                    <span>{d.label}: <strong>{d.valor}</strong></span>
-                  </div>
+        <PanelFiltros abierto={borrador !== null} onCerrar={() => setBorrador(null)}
+          onRestablecer={() => setBorrador(FILTROS_INICIALES)} onAplicar={aplicarFiltros}>
+          {borrador && <ContenidoFiltros f={borrador} set={(c) => setBorrador((b) => b && { ...b, ...c })} />}
+        </PanelFiltros>
+
+        {error && <Nota tono="alerta">{error}</Nota>}
+
+        <div className="db-grid">
+          {/* ── Indicadores ── */}
+          <section className="db-card db-kpi db-k1">
+            <div className="db-kpi-cabeza"><span><TriangleAlert size={15} /> Incidencias abiertas</span>
+              <Link to={RUTA_GESTION} className="db-ir" aria-label="Ver en gestión"><ArrowUpRight size={15} /></Link></div>
+            <div className="db-kpi-valor">{r.total}
+              <Chip tono={r.nuevasUltimaHora > 0 ? 'rojo' : 'gris'}>+{r.nuevasUltimaHora} última hora</Chip></div>
+          </section>
+
+          <section className="db-card db-kpi db-k2">
+            <div className="db-kpi-cabeza"><span><Users size={15} /> Personas que reportaron</span></div>
+            <div className="db-kpi-valor">{r.personas}
+              <Chip tono="gris">{r.reportes} reportes</Chip></div>
+          </section>
+
+          <section className="db-card db-kpi db-k3">
+            <div className="db-kpi-cabeza"><span><Clock size={15} /> Sin atender</span>
+              <Link to={RUTA_GESTION} className="db-ir" aria-label="Ver en gestión"><ArrowUpRight size={15} /></Link></div>
+            <div className="db-kpi-valor">{r.pendientes}
+              {r.pendienteMasAntigua
+                ? <Chip tono="naranja">la más antigua: {duracion(r.pendienteMasAntigua.creada, ahora)}</Chip>
+                : <Chip tono="verde">al día</Chip>}
+            </div>
+          </section>
+
+          {/* ── Tipo × prioridad ── */}
+          <section className="db-card db-matriz-card">
+            <h2 className="db-card-titulo">Tipo y prioridad</h2>
+            <div className="db-matriz" role="table" aria-label="Incidencias por tipo y prioridad">
+              <span role="columnheader" />
+              {PRIORIDADES.map((p) => <span key={p} role="columnheader" className="db-matriz-col">{PRIORIDAD_CORTA[p]}</span>)}
+              {TIPOS.map((t) => (
+                <div key={t} role="row" className="db-matriz-fila">
+                  <span role="rowheader" className="db-matriz-tipo"><IconoTipo tipo={t} size={14} /> {ETIQUETA_TIPO[t]}</span>
+                  {PRIORIDADES.map((p) => {
+                    const n = r.matriz[t][p];
+                    const intensidad = n === 0 ? 0 : 0.18 + 0.82 * (n / maxMatriz);
+                    return (
+                      <span key={p} role="cell" className="db-celda"
+                        style={n ? { background: `rgba(37,99,235,${intensidad})`, color: intensidad > 0.55 ? '#fff' : '#1E3A8A' } : undefined}
+                        title={`${ETIQUETA_TIPO[t]} · ${ETIQUETA_PRIORIDAD[p]}: ${n}`}>
+                        {n}
+                      </span>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            <div className="db-barra-prioridad" aria-hidden="true">
+              {PRIORIDADES.map((p) => r.porPrioridad[p] > 0 && (
+                <span key={p} style={{ flexGrow: r.porPrioridad[p], background: COLOR_PRIORIDAD[p] }} />
+              ))}
+            </div>
+            <div className="db-prioridad-pcts">
+              {PRIORIDADES.map((p) => (
+                <div key={p}>
+                  <strong>{pct(r.porPrioridad[p], r.total)}%</strong>
+                  <span><i style={{ background: COLOR_PRIORIDAD[p] }} /> {PRIORIDAD_CORTA[p]}</span>
+                </div>
+              ))}
+            </div>
+            {celdaTop && celdaTop.n > 0 && (
+              <Nota tono="info">Lo más frecuente: <strong>{ETIQUETA_TIPO[celdaTop.t].toLowerCase()} de prioridad {celdaTop.p}</strong> ({celdaTop.n}).</Nota>
+            )}
+          </section>
+
+          {/* ── Evolución ── */}
+          <section className="db-card db-evolucion">
+            <div className="db-card-cabeza">
+              <div>
+                <h2 className="db-card-titulo">Incidencias nuevas</h2>
+                <p className="db-card-sub">{nuevasEnRango} en las últimas {RANGOS[rango].etiqueta}</p>
+              </div>
+              <div className="db-segmentos" role="group" aria-label="Periodo">
+                {(Object.keys(RANGOS) as Rango[]).map((k) => (
+                  <button key={k} className={k === rango ? 'db-seg-activo' : undefined} aria-pressed={k === rango} onClick={() => setRango(k)}>
+                    {RANGOS[k].etiqueta}
+                  </button>
                 ))}
               </div>
             </div>
-          </div>
+            <GraficoArea serie={serie} unidad="incidencias nuevas" />
+          </section>
 
-          <div className="db-card">
-            <h3 className="db-card-titulo">Por estado</h3>
-            <GraficaBarras datos={datosEstado} />
-          </div>
+          {/* ── Atención ── */}
+          <section className="db-card db-atencion">
+            <div className="db-card-cabeza">
+              <h2 className="db-card-titulo">Atención</h2>
+              {r.minutosAtencion !== null && (
+                <span className="db-tiempo" title="Promedio entre la creación de la incidencia y el registro de su atención">
+                  <Clock size={13} /> {minutosATexto(r.minutosAtencion)} en promedio
+                </span>
+              )}
+            </div>
+            <div className="db-atencion-cols">
+              <div>
+                <span className="db-atencion-n">{r.pendientes}</span>
+                <span className="db-atencion-l">Pendientes</span>
+                <Bloques valor={r.pendientes} total={r.total} color={COLOR_ESTADO.pendiente} />
+              </div>
+              <div>
+                <span className="db-atencion-n">{r.atendidas}</span>
+                <span className="db-atencion-l">Atendidas</span>
+                <Bloques valor={r.atendidas} total={r.total} color={COLOR_ESTADO.atendido} />
+              </div>
+            </div>
+            {r.altaPendientes.length > 0
+              ? <Nota tono="alerta"><strong>{r.altaPendientes.length} de prioridad alta</strong> siguen pendientes.</Nota>
+              : <Nota tono="ok">No hay incidencias de prioridad alta pendientes.</Nota>}
+            {r.atendidas > 0 && (
+              <p className="db-card-sub">Atienden: municipalidad {r.porMunicipalidad} · otras entidades {r.porTerceros}</p>
+            )}
+          </section>
 
-          <div className="db-card">
-            <h3 className="db-card-titulo">Por tipo de emergencia</h3>
-            <GraficaBarras datos={datosTipo} />
-          </div>
+          {/* ── Destacado ── */}
+          <section className="db-card db-destacado">
+            <span className="db-destacado-etiqueta"><Lightbulb size={14} /> Lo más importante</span>
+            <p className="db-destacado-texto">{destacado.texto}</p>
+            <div>
+              <div className="db-progreso" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, i) => <span key={i} className={i < Math.round(pctAtendidas / 10) ? 'db-progreso-on' : undefined} />)}
+              </div>
+              <p className="db-destacado-pie">{pctAtendidas}% de las incidencias ya se están atendiendo</p>
+              <Link to={RUTA_GESTION} className="db-destacado-btn">Ir a gestión <ArrowUpRight size={14} /></Link>
+            </div>
+          </section>
+
+          {/* ── Por tipo ── */}
+          <section className="db-card db-tipos">
+            <h2 className="db-card-titulo">Por tipo</h2>
+            <div className="db-tipos-cuerpo">
+              <GraficoDona
+                centro={String(r.total)}
+                subtitulo="incidencias"
+                segmentos={TIPOS.map((t) => ({ etiqueta: ETIQUETA_TIPO[t], valor: r.porTipo[t], color: COLOR_TIPO[t] }))}
+              />
+              <ul className="db-leyenda">
+                {TIPOS.map((t) => (
+                  <li key={t}>
+                    <span className="db-leyenda-nombre"><i style={{ background: COLOR_TIPO[t] }} /> {ETIQUETA_TIPO[t]}</span>
+                    <span className="db-leyenda-n">{r.porTipo[t]}</span>
+                    <span className="db-leyenda-pct">{pct(r.porTipo[t], r.total)}%</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {r.total > 0 && (
+              <Nota tono="info">{ETIQUETA_TIPO[tipoTop]} concentra el {pct(r.porTipo[tipoTop], r.total)}% de los casos. {pct(r.conFoto, r.total)}% tienen foto.</Nota>
+            )}
+          </section>
+
+          {/* ── Confirmación ciudadana ── */}
+          <section className="db-card db-confirmacion">
+            <h2 className="db-card-titulo">Confirmación ciudadana</h2>
+            <Medidor porcentaje={pct(r.confirmadas, r.total)} etiqueta="confirmadas" />
+            <p className="db-card-sub db-centro">
+              {r.confirmadas} de {r.total} incidencias tienen reportes de 2 o más personas distintas.
+            </p>
+          </section>
+
+          {/* ── Requieren atención ── */}
+          <section className="db-card db-lista">
+            <div className="db-card-cabeza">
+              <h2 className="db-card-titulo">Esperan atención</h2>
+              <Link to={RUTA_GESTION} className="db-link">Ver todas <ArrowUpRight size={14} /></Link>
+            </div>
+            {atencion.length === 0 ? (
+              <p className="db-vacio">{cargando ? 'Cargando…' : 'No hay incidencias pendientes.'}</p>
+            ) : (
+              <div className="db-tabla-wrap">
+                <table className="db-tabla">
+                  <thead>
+                    <tr><th>Tipo</th><th>Prioridad</th><th>Descripción</th><th className="db-num">Personas</th><th>Esperando</th></tr>
+                  </thead>
+                  <tbody>
+                    {atencion.map((i) => (
+                      <tr key={i.id}>
+                        <td><span className="db-tipo"><IconoTipo tipo={i.tipo} size={15} style={{ color: COLOR_TIPO[i.tipo] }} /> {ETIQUETA_TIPO[i.tipo]}</span></td>
+                        <td><span className="db-badge" style={{ color: COLOR_PRIORIDAD[i.prioridad], background: `${COLOR_PRIORIDAD[i.prioridad]}14` }}>{PRIORIDAD_CORTA[i.prioridad]}</span></td>
+                        <td className="db-desc">{i.descripcion ?? '—'}</td>
+                        <td className="db-num">{i.num_personas}</td>
+                        <td className="db-espera">{duracion(i.creada, ahora)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* ── Zonas ── */}
+          <section className="db-card db-zonas">
+            <h2 className="db-card-titulo">Zonas con más reportes</h2>
+            {zonas.length === 0 ? <p className="db-vacio">Sin datos.</p> : (
+              <ol className="db-zonas-lista">
+                {zonas.map((z) => (
+                  <li key={z.sector}>
+                    <div className="db-zona-fila">
+                      <span className="db-zona-nombre"><MapPin size={14} style={{ color: COLOR_PRIORIDAD[z.prioridad] }} /> Sector {z.sector}</span>
+                      <span className="db-zona-n">{z.personas} <small>personas</small></span>
+                    </div>
+                    <div className="db-zona-barra"><span style={{ width: `${pct(z.personas, zonas[0].personas)}%`, background: COLOR_PRIORIDAD[z.prioridad] }} /></div>
+                    <span className="db-zona-detalle">{z.incidencias} incidencia{z.incidencias > 1 ? 's' : ''} · máx. prioridad {z.prioridad}</span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
         </div>
-
-        {/* Zonas de concentración RF15 */}
-        <ZonasConcentracion incidencias={datos} />
-
-        {/* Tabla recientes RF15 */}
-        <TablaRecientes incidencias={datos} />
-      </div>
+      </main>
     </div>
   );
 }

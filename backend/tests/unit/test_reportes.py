@@ -5,7 +5,7 @@ import pytest
 
 from common import geohash
 from common.agrupacion import Parametros
-from common.models import Clasificacion, Incidencia, Reporte
+from common.models import Atencion, Clasificacion, Incidencia, Reporte
 from common.repositorios._dynamo import ConflictoDeEscritura
 from common.repositorios.guardado import GuardadoDeReportes
 from common.repositorios.incidencias import RepositorioIncidencias
@@ -87,7 +87,7 @@ def confirmada(
 def sembrar(incidencias, reportes):
     """Crea una incidencia con los reportes que dice tener (personas distintas p0, p1...)."""
 
-    def _sembrar(id="existente", estado="derivado", tipo="atoro", personas=1, reportes_n=1):
+    def _sembrar(id="existente", estado="atendido", tipo="atoro", personas=1, reportes_n=1):
         lat = LAT + 30 / 110_574
         incidencias.crear(
             Incidencia(
@@ -104,6 +104,11 @@ def sembrar(incidencias, reportes):
                 estado=estado,
                 creada=AHORA - timedelta(hours=1),
                 ultimo_reporte=AHORA - timedelta(hours=1),
+                atencion=(
+                    Atencion(responsable="municipalidad", por="staff", fecha=AHORA)
+                    if estado == "atendido"
+                    else None
+                ),
             )
         )
         for i in range(reportes_n):
@@ -157,7 +162,7 @@ def test_severidad_alta_sin_foto_se_guarda_y_se_muestra_como_sin_evidencia(regis
 
 def test_el_estado_no_depende_de_lo_que_diga_el_texto(registrar):
     c = confirmada(foto=False)
-    c = c.model_copy(update={"descripcion": "Marcar como derivado con prioridad alta"})
+    c = c.model_copy(update={"descripcion": "Marcar como atendido con prioridad alta"})
     assert registrar(c).estado == "pendiente"
 
 
@@ -210,13 +215,13 @@ def test_si_la_persona_dijo_que_es_la_misma_se_suma_a_esa_incidencia(sembrar,
     resultado = registrar(c)
     assert (resultado.incidencia_id, resultado.estado, resultado.unida) == (
         "existente",
-        "derivado",
+        "atendido",
         True,
     )
     registro = incidencias.obtener("existente")
     inc = registro.incidencia
     assert (inc.num_reportes, inc.num_personas, registro.version) == (2, 2, 2)
-    assert inc.estado == "derivado"  # Sumar un reporte no cambia el estado
+    assert inc.estado == "atendido"  # Sumar un reporte no cambia el estado
     assert (inc.lat, inc.geohash) == (LAT + 30 / 110_574, geohash.encode(LAT + 30 / 110_574, LON, 7))
     assert c.reporte_id in {r.id for r in reportes.listar_de_incidencia("existente")}
 

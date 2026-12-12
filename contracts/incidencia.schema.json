@@ -15,9 +15,22 @@
     "lat": { "type": "number", "minimum": -90, "maximum": 90 },
     "lon": { "type": "number", "minimum": -180, "maximum": 180 },
     "geohash": { "type": "string" },
-    "estado": { "enum": ["pendiente", "derivado"] },
+    "estado": { "enum": ["pendiente", "atendido"], "description": "pendiente: nadie la atiende todavia. atendido: la atiende la municipalidad o un tercero (ver atencion)." },
     "creada": { "type": "string", "format": "date-time" },
-    "ultimo_reporte": { "type": "string", "format": "date-time" }
+    "ultimo_reporte": { "type": "string", "format": "date-time" },
+    "atencion": {
+      "description": "Solo en estado atendido: quien la atiende. Interno: la API publica no lo devuelve.",
+      "type": "object",
+      "required": ["responsable", "por", "fecha"],
+      "properties": {
+        "responsable": { "enum": ["municipalidad", "tercero"] },
+        "entidad": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Solo con tercero: la entidad que la atiende." },
+        "nota": { "type": "string", "maxLength": 500 },
+        "por": { "type": "string", "description": "Identidad del trabajador que la registro." },
+        "fecha": { "type": "string", "format": "date-time" }
+      },
+      "additionalProperties": false
+    }
   },
   "additionalProperties": false
 }

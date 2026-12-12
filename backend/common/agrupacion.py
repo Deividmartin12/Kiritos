@@ -27,10 +27,10 @@ from common.models import (
 )
 
 _ORDEN: tuple[str, ...] = ("baja", "media", "alta")
-# Una incidencia derivada sigue abierta: el riesgo persiste hasta que la institucion lo atiende,
-# asi que los reportes nuevos de la zona se suman a ella y sigue en el mapa publico.
-ESTADOS_ABIERTOS: frozenset[str] = frozenset({"pendiente", "derivado"})
-# Toda incidencia nueva empieza pendiente: derivarla lo decide siempre el personal.
+# Una incidencia atendida sigue abierta: el riesgo persiste mientras se atiende, asi que los
+# reportes nuevos de la zona se suman a ella y sigue en el mapa publico.
+ESTADOS_ABIERTOS: frozenset[str] = frozenset({"pendiente", "atendido"})
+# Toda incidencia nueva empieza pendiente: marcarla atendida lo decide siempre el personal.
 ESTADO_INICIAL: EstadoIncidencia = "pendiente"
 
 
@@ -147,7 +147,7 @@ def aplicar_reporte(
 
     - La ubicacion y el geohash de la incidencia no cambian (punto de anclaje estable).
     - La severidad es la mayor vista; la prioridad nunca baja.
-    - El estado no cambia aqui (derivar la incidencia lo decide el personal).
+    - El estado no cambia aqui (marcarla atendida lo decide el personal).
     """
     _exigir_zona_horaria(datos.fecha, incidencia.ultimo_reporte)
     personas = set(identidades_previas) | {datos.identidad}

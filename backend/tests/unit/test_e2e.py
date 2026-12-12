@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from common import geohash
-from common.models import Clasificacion, Incidencia, Reporte
+from common.models import Atencion, Clasificacion, Incidencia, Reporte
 from common.repositorios.conversaciones import RepositorioConversaciones
 from common.repositorios.incidencias import RepositorioIncidencias
 from common.repositorios.reportes import RepositorioReportes
@@ -114,8 +114,11 @@ def sembrar_incidencia(mundo, id="existente", punto=(-12.12139, -77.02894), tipo
         Incidencia(
             id=id, tipo=tipo, severidad="media", prioridad="media", num_reportes=personas,
             num_personas=personas, con_foto=True, lat=punto[0], lon=punto[1],
-            geohash=geohash.encode(*punto, 7), estado="derivado",
+            geohash=geohash.encode(*punto, 7), estado="atendido",
             creada=ahora - timedelta(hours=1), ultimo_reporte=ahora - timedelta(minutes=20),
+            atencion=Atencion(
+                responsable="tercero", entidad="Serenazgo", por="staff", fecha=ahora
+            ),
         )
     )
     for i in range(personas):
@@ -171,7 +174,8 @@ def test_reporte_con_direccion_y_foto_que_se_suma_a_una_incidencia_existente(mun
     incidencia = mundo.incidencias.obtener("existente").incidencia
     assert (incidencia.num_reportes, incidencia.num_personas) == (3, 3)
     assert incidencia.prioridad == "alta"  # La tercera persona sube la prioridad un nivel
-    assert incidencia.estado == "derivado"  # Sumar no cambia el estado
+    assert incidencia.estado == "atendido"  # Sumar no cambia el estado
+    assert incidencia.atencion.entidad == "Serenazgo"  # ni quien la atiende
     reporte = next(r for r in todos_los_reportes(mundo) if r["identidad"] == "ana")
     assert reporte["incidencia_id"] == "existente"
     assert (float(reporte["lat"]), float(reporte["lon"])) == LARCO_345  # El punto de la direccion

@@ -11,12 +11,16 @@ from common.agrupacion import (
     crear_incidencia,
     elegir_incidencia,
 )
-from common.models import Clasificacion
+from common.models import Atencion, Clasificacion
 
 P = Parametros()  # radio 100 m, ventana 4 h, umbral 3 personas
 AHORA = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
 LAT, LON = -12.0464, -77.0428  # Lima
 
+
+ATENCION = Atencion(
+    responsable="tercero", entidad="Bomberos", por="staff", fecha=datetime(2026, 1, 10, tzinfo=UTC)
+)
 
 def mover_norte(lat: float, metros: float) -> float:
     return lat + metros / 110_574
@@ -96,9 +100,9 @@ def test_no_elige_fuera_de_la_ventana_de_tiempo():
     assert elegir_incidencia(nuevo, [candidata()], P) is None
 
 
-@pytest.mark.parametrize("estado", ["pendiente", "derivado"])
-def test_elige_incidencias_pendientes_y_derivadas(estado):
-    """Una derivada sigue abierta: el riesgo persiste y los reportes nuevos se le suman."""
+@pytest.mark.parametrize("estado", ["pendiente", "atendido"])
+def test_elige_incidencias_pendientes_y_atendidas(estado):
+    """Una atendida sigue abierta: el riesgo persiste y los reportes nuevos se le suman."""
     assert elegir_incidencia(datos(), [candidata(estado=estado)], P).id == "i1"
 
 
@@ -147,8 +151,9 @@ def test_la_ubicacion_de_anclaje_no_cambia_y_se_actualiza_ultimo_reporte():
 
 
 def test_aplicar_no_cambia_el_estado():
-    inc = candidata(estado="derivado")
-    assert aplicar_reporte(inc, datos(persona="b"), {"a"}, P).estado == "derivado"
+    inc = candidata(estado="atendido", atencion=ATENCION)
+    nueva = aplicar_reporte(inc, datos(persona="b"), {"a"}, P)
+    assert (nueva.estado, nueva.atencion) == ("atendido", ATENCION)  # Sumar no cambia quien atiende
 
 
 # ---------- prioridad y busqueda ----------

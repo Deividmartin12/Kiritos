@@ -1218,13 +1218,18 @@ def crear_incidencia(
     metros=50,
     tipo="atoro",
     reportes=3,
-    estado="derivado",
+    estado="atendido",
     hace=timedelta(hours=1),
 ):
     from common import geohash
-    from common.models import Incidencia
+    from common.models import Atencion, Incidencia
 
     lat = metros_al_norte(metros)
+    atencion = (
+        Atencion(responsable="municipalidad", por="staff", fecha=AHORA - hace)
+        if estado == "atendido"
+        else None
+    )
     incidencias.crear(
         Incidencia(
             id=id,
@@ -1240,6 +1245,7 @@ def crear_incidencia(
             estado=estado,
             creada=AHORA - hace,
             ultimo_reporte=AHORA - hace,
+            atencion=atencion,
         )
     )
 
@@ -1575,7 +1581,7 @@ def test_el_resumen_muestra_los_datos_sin_repetir_lo_que_escribio_la_persona(
     assert "Gravedad: media" in resumen.texto
     assert "Foto: no" in resumen.texto
     assert "Se registrará como un reporte nuevo" in resumen.texto
-    assert "revisará tu reporte antes de derivarlo" in resumen.texto  # Sin foto
+    assert "revisará tu reporte antes de atenderlo" in resumen.texto  # Sin foto
     assert "rejilla" not in resumen.texto.lower()  # Ni la descripcion ni el resumen del modelo
 
 
@@ -1682,8 +1688,8 @@ def test_sumarse_a_una_incidencia_existente(deps, sala, repo, incidencias, repor
     assert "sumé tu reporte a uno que ya existía" in guardado.texto
     inc = incidencias.obtener("i1").incidencia
     assert inc.num_reportes == 3
-    assert inc.estado == "derivado"  # Sumar no cambia el estado de la incidencia
-    assert "derivado a la institución" in guardado.texto
+    assert inc.estado == "atendido"  # Sumar no cambia el estado de la incidencia
+    assert "ya está siendo atendida" in guardado.texto
     assert any(r.identidad == "id-1" for r in reportes_guardados(reportes, "i1"))
 
 

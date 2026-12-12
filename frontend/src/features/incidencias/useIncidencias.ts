@@ -18,14 +18,14 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-001', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 14, num_personas: 11, con_foto: true,
     lat: -12.0431, lon: -77.0282, geohash: '6mg3',
-    estado: 'derivado', creada: hace(90), ultimo_reporte: hace(5),
+    estado: 'atendido', atencion: { responsable: 'tercero', entidad: 'Bomberos Cía. N.º 27', por: 'demo', fecha: hace(4) }, creada: hace(90), ultimo_reporte: hace(5),
     descripcion: 'Inundación grave en av. Abancay. Agua supera 50 cm, bloquea el tránsito.',
   },
   {
     id: 'inc-002', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 8, num_personas: 7, con_foto: true,
     lat: -12.0445, lon: -77.0298, geohash: '6mg3',
-    estado: 'derivado', creada: hace(60), ultimo_reporte: hace(12),
+    estado: 'atendido', atencion: { responsable: 'municipalidad', por: 'demo', fecha: hace(4) }, creada: hace(60), ultimo_reporte: hace(12),
     descripcion: 'Desborde canal en jr. Lampa. Agua ingresando a galerías.',
   },
   {
@@ -41,7 +41,7 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-004', tipo: 'atoro', severidad: 'media', prioridad: 'media',
     num_reportes: 5, num_personas: 4, con_foto: true,
     lat: -12.1211, lon: -77.0282, geohash: '6mg0',
-    estado: 'derivado', creada: hace(120), ultimo_reporte: hace(30),
+    estado: 'atendido', atencion: { responsable: 'tercero', entidad: 'INDECI Lambayeque', por: 'demo', fecha: hace(4) }, creada: hace(120), ultimo_reporte: hace(30),
     descripcion: 'Alcantarilla obstruida en Av. Larco. Olores y agua estancada.',
   },
   {
@@ -57,14 +57,14 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-006', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 18, num_personas: 15, con_foto: true,
     lat: -11.9820, lon: -77.0056, geohash: '6mg5',
-    estado: 'derivado', creada: hace(50), ultimo_reporte: hace(3),
+    estado: 'atendido', atencion: { responsable: 'municipalidad', por: 'demo', fecha: hace(4) }, creada: hace(50), ultimo_reporte: hace(3),
     descripcion: 'Desborde río Rímac sector Zárate. Familias evacuadas. CRÍTICO.',
   },
   {
     id: 'inc-007', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 10, num_personas: 9, con_foto: true,
     lat: -11.9838, lon: -77.0070, geohash: '6mg5',
-    estado: 'derivado', creada: hace(40), ultimo_reporte: hace(7),
+    estado: 'atendido', atencion: { responsable: 'tercero', entidad: 'Serenazgo Chiclayo – CECOM (24 h)', por: 'demo', fecha: hace(4) }, creada: hace(40), ultimo_reporte: hace(7),
     descripcion: 'Viviendas anegadas en Canto Rey. Riesgo de deslizamiento.',
   },
   {
@@ -80,14 +80,14 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-009', tipo: 'atoro', severidad: 'alta', prioridad: 'alta',
     num_reportes: 9, num_personas: 7, con_foto: true,
     lat: -12.0565, lon: -77.1182, geohash: '6mfz',
-    estado: 'derivado', creada: hace(55), ultimo_reporte: hace(6),
+    estado: 'atendido', atencion: { responsable: 'municipalidad', por: 'demo', fecha: hace(4) }, creada: hace(55), ultimo_reporte: hace(6),
     descripcion: 'Colector principal colapsado en Puerto Nuevo. Desborde masivo.',
   },
   {
     id: 'inc-010', tipo: 'inundacion', severidad: 'media', prioridad: 'media',
     num_reportes: 4, num_personas: 4, con_foto: false,
     lat: -12.0580, lon: -77.1200, geohash: '6mfz',
-    estado: 'derivado', creada: hace(100), ultimo_reporte: hace(45),
+    estado: 'atendido', atencion: { responsable: 'tercero', entidad: 'Defensa Civil', por: 'demo', fecha: hace(4) }, creada: hace(100), ultimo_reporte: hace(45),
     descripcion: 'Agua estancada en Av. Faucett. Dificulta acceso al aeropuerto.',
   },
 
@@ -105,7 +105,7 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-012', tipo: 'inundacion', severidad: 'media', prioridad: 'media',
     num_reportes: 5, num_personas: 4, con_foto: true,
     lat: -12.0252, lon: -76.9218, geohash: '6mg6',
-    estado: 'derivado', creada: hace(70), ultimo_reporte: hace(35),
+    estado: 'atendido', atencion: { responsable: 'municipalidad', por: 'demo', fecha: hace(4) }, creada: hace(70), ultimo_reporte: hace(35),
     descripcion: 'Huaico menor bloquea carretera central km 12.',
   },
 
@@ -118,13 +118,13 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     descripcion: 'Charco profundo en intersección de Túpac Amaru.',
   },
 
-  // ── Chorrillos: derivada a Defensa Civil ──────────────────────────────────
+  // ── Chorrillos: atendida por Defensa Civil ────────────────────────────────
   {
     id: 'inc-014', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 11, num_personas: 8, con_foto: true,
     lat: -12.1690, lon: -77.0211, geohash: '6mft',
-    estado: 'derivado', creada: hace(300), ultimo_reporte: hace(120),
-    descripcion: 'Inundación en La Chira. Derivada a Defensa Civil.',
+    estado: 'atendido', atencion: { responsable: 'tercero', entidad: 'COER Lambayeque', por: 'demo', fecha: hace(4) }, creada: hace(300), ultimo_reporte: hace(120),
+    descripcion: 'Inundación en La Chira. La atiende Defensa Civil.',
   },
 
   // ── Surco: atoro nuevo ────────────────────────────────────────────────────
@@ -141,7 +141,7 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-016', tipo: 'inundacion', severidad: 'media', prioridad: 'media',
     num_reportes: 6, num_personas: 5, con_foto: true,
     lat: -11.9735, lon: -77.0680, geohash: '6mg4',
-    estado: 'derivado', creada: hace(65), ultimo_reporte: hace(18),
+    estado: 'atendido', atencion: { responsable: 'municipalidad', por: 'demo', fecha: hace(4) }, creada: hace(65), ultimo_reporte: hace(18),
     descripcion: 'Desborde acequia en sector industrial Los Olivos.',
   },
   {
@@ -165,7 +165,7 @@ export interface FiltrosIncidencias {
 export const FILTROS_INICIALES: FiltrosIncidencias = {
   tipos:       new Set(['inundacion', 'atoro', 'otro']),
   prioridades: new Set(['alta', 'media', 'baja']),
-  estados:     new Set(['pendiente', 'derivado']),
+  estados:     new Set(['pendiente', 'atendido']),
   busqueda:    '',
 };
 

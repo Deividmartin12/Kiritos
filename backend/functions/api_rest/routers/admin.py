@@ -1,10 +1,19 @@
 """Rutas del panel de la municipalidad. Todas exigen el grupo `municipalidad`."""
+from datetime import UTC, datetime
 from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from common.models import EstadoIncidencia, Incidencia, Prioridad, Reporte
+from common.auth import Usuario
+from common.models import (
+    Atencion,
+    EstadoIncidencia,
+    Incidencia,
+    Prioridad,
+    Reporte,
+    ResponsableAtencion,
+)
 from common.repositorios._dynamo import ConflictoDeEscritura
 from common.repositorios.incidencias import RepositorioIncidencias
 from common.repositorios.reportes import RepositorioReportes
@@ -26,17 +35,40 @@ class CambioEstado(BaseModel):
     estado: EstadoIncidencia
 
 
-class CambioIncidencia(BaseModel):
-    """Cambios que hace el personal: estado, prioridad o ambos (al menos uno)."""
+class AtencionEntrada(BaseModel):
+    """Quien atiende la incidencia. `por` y `fecha` los pone el servidor."""
 
-    model_config = ConfigDict(extra="forbid")
-    estado: EstadoIncidencia | None = None
-    prioridad: Prioridad | None = None
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    responsable: ResponsableAtencion
+    entidad: str | None = Field(default=None, min_length=1, max_length=100)
+    nota: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
-    def _alguno(self):
+    def _entidad_solo_con_tercero(self):
+        if (self.responsable == "tercero") != (self.entidad is not None):
+            raise ValueError("Un tercero exige `entidad`; la municipalidad no la lleva")
+        return self
+
+
+class CambioIncidencia(BaseModel):
+    """Cambios que hace el personal: estado, prioridad o ambos (al menos uno).
+
+    Marcarla `atendido` exige `atencion` (quien la atiende). Volver a `pendiente` la borra.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    estado: EstadoIncidencia | None = None
+    prioridad: Prioridad | None = None
+    atencion: AtencionEntrada | None = None
+
+    @model_validator(mode="after")
+    def _coherente(self):
         if self.estado is None and self.prioridad is None:
             raise ValueError("Indicar estado, prioridad o ambos")
+        if (self.estado == "atendido") != (self.atencion is not None):
+            raise ValueError("Para marcarla `atendido` hay que indicar `atencion`, y solo entonces")
         return self
 
 
@@ -109,7 +141,11 @@ def _aplicar_cambio(repo: RepositorioIncidencias, incidencia_id: str, cambios: d
     """Aplica los cambios con el control de version de la incidencia (reintenta si choca)."""
     for _ in range(REINTENTOS_ESTADO):
         registro = _o_404(repo.obtener(incidencia_id))
-        actualizada = registro.incidencia.model_copy(update=cambios)
+        try:
+            # Se valida el resultado: `atendido` y `atencion` van siempre juntos.
+            actualizada = Incidencia.model_validate(registro.incidencia.model_dump() | cambios)
+        except ValidationError as e:
+            raise HTTPException(status_code=422, detail="Cambio de estado incoherente") from e
         try:
             repo.actualizar(actualizada, registro.version)
         except ConflictoDeEscritura:
@@ -123,9 +159,20 @@ def cambiar_incidencia(
     incidencia_id: str,
     cambio: CambioIncidencia,
     repo: Annotated[RepositorioIncidencias, Depends(repo_incidencias)],
+    usuario: Annotated[Usuario, Depends(exigir_personal)],
 ) -> Incidencia:
-    """Cambia estado y/o prioridad. El personal puede corregir la prioridad automatica."""
-    return _aplicar_cambio(repo, incidencia_id, cambio.model_dump(exclude_none=True))
+    """Cambia estado y/o prioridad. Al marcarla `atendido` registra quien la atiende."""
+    cambios: dict = {}
+    if cambio.prioridad is not None:
+        cambios["prioridad"] = cambio.prioridad
+    if cambio.estado == "atendido":
+        cambios["estado"] = "atendido"
+        cambios["atencion"] = Atencion(
+            **cambio.atencion.model_dump(), por=usuario.identidad, fecha=datetime.now(UTC)
+        ).model_dump()
+    elif cambio.estado == "pendiente":
+        cambios |= {"estado": "pendiente", "atencion": None}
+    return _aplicar_cambio(repo, incidencia_id, cambios)
 
 
 @router.patch("/incidencias/{incidencia_id}/estado", response_model=Incidencia)
@@ -134,5 +181,10 @@ def cambiar_estado(
     cambio: CambioEstado,
     repo: Annotated[RepositorioIncidencias, Depends(repo_incidencias)],
 ) -> Incidencia:
-    """Valida, atiende, resuelve o descarta. Usa el control de version de la incidencia."""
-    return _aplicar_cambio(repo, incidencia_id, {"estado": cambio.estado})
+    """Solo vuelve a `pendiente`. Para marcarla `atendido` usar `PATCH /admin/incidencias/{id}`
+    con `atencion` (quien la atiende)."""
+    if cambio.estado == "atendido":
+        raise HTTPException(
+            status_code=422, detail="Para marcarla atendida indica quien la atiende (atencion)"
+        )
+    return _aplicar_cambio(repo, incidencia_id, {"estado": "pendiente", "atencion": None})

@@ -29,9 +29,10 @@ Todas usan capacidad bajo demanda (`PAY_PER_REQUEST`).
 | `con_foto` | booleano | Sí | Al menos un reporte trae foto |
 | `lat`, `lon` | número | Sí | Ubicación del primer reporte (no se mueve) |
 | `geohash` | texto | Sí | Celda de la ubicación. Clave del índice `por_geohash` |
-| `estado` | `pendiente`, `derivado` | Sí | Clave del índice `por_estado`. Toda incidencia nueva empieza `pendiente`; solo el personal la deriva |
+| `estado` | `pendiente`, `atendido` | Sí | Clave del índice `por_estado`. Toda incidencia nueva empieza `pendiente`; solo el personal la marca `atendido` |
 | `creada` | fecha | Sí | |
 | `ultimo_reporte` | fecha | Sí | Clave de orden de ambos índices |
+| `atencion` | objeto | Solo en `atendido` | Quién la atiende: `responsable` (`municipalidad` o `tercero`), `entidad` (solo con tercero), `nota`, `por` (identidad del trabajador) y `fecha`. No sale por la API pública |
 | `version` | número entero | Sí (solo en la base de datos) | Control de concurrencia. No está en el modelo ni en `contracts/` |
 
 | Índice | Clave | Para qué |
@@ -165,7 +166,7 @@ Patrones de acceso: guardar en `$connect`; borrar en `$disconnect`; listar por r
 - **Pendiente: atomicidad entre tablas.** Guardar la incidencia y el reporte son dos escrituras separadas. Si falla la segunda, los contadores quedan desfasados. Lo previsto es usar una transacción de DynamoDB (`TransactWriteItems`) en la capa que orquesta, en lugar de dos llamadas sueltas.
 - Las fechas se guardan como texto UTC de formato fijo (`2026-01-10T12:00:00.000000Z`) para que el orden alfabético sea el cronológico.
 - La ubicación de una incidencia es la del **primer reporte** (punto de anclaje) y no se mueve. Así el índice por geohash no cambia cuando entran más reportes.
-- Agrupar un reporte no cambia el `estado` de la incidencia. Derivarla lo hace el personal.
+- Agrupar un reporte no cambia el `estado` de la incidencia. Marcarla atendida lo hace el personal.
 - Si se quiere radio mayor a ~100 m, bajar la precisión a 6 (celdas de ~1.2 km x 0.6 km), a costa de buscar en un área mayor.
 
 ## Prioridad (regla inicial, por calibrar)

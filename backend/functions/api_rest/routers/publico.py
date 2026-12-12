@@ -11,7 +11,15 @@ from functions.api_rest.dependencias import repo_incidencias
 router = APIRouter(prefix="/publico", tags=["publico"])
 
 
-@router.get("/incidencias", response_model=list[Incidencia])
+# Lo que nunca sale por la API publica.
+_PRIVADO = {"atencion"}
+
+
+@router.get(
+    "/incidencias",
+    response_model=list[Incidencia],
+    response_model_exclude={"__all__": _PRIVADO},
+)
 def listar_incidencias(
     repo: Annotated[RepositorioIncidencias, Depends(repo_incidencias)],
     estado: EstadoIncidencia | None = None,
@@ -19,7 +27,8 @@ def listar_incidencias(
 ) -> list[Incidencia]:
     """Incidencias abiertas, de la mas reciente a la mas antigua.
 
-    `estado` filtra por uno de los estados abiertos (hoy, todos: pendiente y derivado).
+    `estado` filtra por uno de los estados abiertos (hoy, todos: pendiente y atendido).
+    No devuelve `atencion`: lleva la identidad del trabajador y notas internas.
     """
     if estado is not None and estado not in ESTADOS_ABIERTOS:
         raise HTTPException(status_code=422, detail="Solo se publican incidencias abiertas")
@@ -29,7 +38,9 @@ def listar_incidencias(
     return [r.incidencia for r in registros[:limite]]
 
 
-@router.get("/incidencias/{incidencia_id}", response_model=Incidencia)
+@router.get(
+    "/incidencias/{incidencia_id}", response_model=Incidencia, response_model_exclude=_PRIVADO
+)
 def obtener_incidencia(
     incidencia_id: str,
     repo: Annotated[RepositorioIncidencias, Depends(repo_incidencias)],

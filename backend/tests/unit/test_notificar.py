@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from boto3.dynamodb.types import TypeSerializer
 
-from common.models import Incidencia
+from common.models import Atencion, Incidencia
 from common.repositorios._dynamo import a_dynamo
 from common.repositorios.conexiones import RepositorioConexiones
 from functions.chat_ws.handler import Dependencias as DepsChat
@@ -26,7 +26,10 @@ def incidencia(**cambios) -> Incidencia:
         "geohash": "6mc5", "estado": "pendiente", "creada": AHORA,
         "ultimo_reporte": AHORA,
     }
-    return Incidencia(**(base | cambios))
+    datos = base | cambios
+    if datos["estado"] == "atendido" and "atencion" not in datos:
+        datos["atencion"] = Atencion(responsable="municipalidad", por="staff", fecha=AHORA)
+    return Incidencia(**datos)
 
 
 def imagen(inc: Incidencia, version: int = 1) -> dict:
@@ -83,9 +86,11 @@ def test_mas_reportes_es_motivo_reporte():
 
 def test_un_cambio_del_personal_es_motivo_cambio():
     aviso = aviso_desde_registro(
-        registro("MODIFY", incidencia(estado="derivado"), incidencia())
+        registro("MODIFY", incidencia(estado="atendido"), incidencia())
     )
-    assert aviso.motivo == "cambio" and aviso.incidencia.estado == "derivado"
+    assert aviso.motivo == "cambio" and aviso.incidencia.estado == "atendido"
+    # El panel recibe quien la atiende para mostrarlo sin recargar.
+    assert aviso.incidencia.atencion.responsable == "municipalidad"
 
 
 def test_no_se_avisa_si_solo_cambia_la_version_ni_de_borrados():

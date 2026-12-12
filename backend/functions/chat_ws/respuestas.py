@@ -159,7 +159,7 @@ def resumen(c: Conversacion) -> Resumen:
         else "• Se registrará como un reporte nuevo",
     ]
     if not c.foto_key:
-        lineas.append("Sin foto, el personal revisará tu reporte antes de derivarlo.")
+        lineas.append("Sin foto, el personal revisará tu reporte antes de atenderlo.")
     return Resumen(
         texto="\n".join(lineas),
         opciones=[Opcion(valor="confirmar", etiqueta="Confirmar y enviar")],
@@ -177,8 +177,8 @@ def guardado(
     texto += " Gracias por avisar."
     if estado == "pendiente":
         texto += " El personal lo revisará pronto."
-    else:  # Se sumo a una incidencia ya derivada
-        texto += " Ya fue derivado a la institución que corresponde."
+    else:  # Se sumo a una incidencia que ya se atiende
+        texto += " Esta emergencia ya está siendo atendida."
     return Guardado(
         texto=texto,
         incidencia_id=incidencia_id,

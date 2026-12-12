@@ -191,7 +191,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
           descripcion:   inc.descripcion ?? '',
           ultimo_reporte: inc.ultimo_reporte,
           imageKey:      claveImagenPin(inc.tipo, inc.prioridad, bucketPersonas(inc.num_personas)),
-          activa:        true, // Pendiente y derivado siguen abiertos
+          activa:        true, // Pendiente y atendido siguen abiertos
           color:         COLOR_PRIORIDAD[inc.prioridad],
         },
       })),

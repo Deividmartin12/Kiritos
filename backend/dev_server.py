@@ -20,7 +20,7 @@ from moto import mock_aws
 
 from common import geohash
 from common.auth import Usuario
-from common.models import Clasificacion, Incidencia, Reporte
+from common.models import Atencion, Clasificacion, Incidencia, Reporte
 from common.repositorios.esquemas import TABLAS
 from common.repositorios.incidencias import RepositorioIncidencias
 from common.repositorios.reportes import RepositorioReportes
@@ -38,20 +38,27 @@ _reportes = RepositorioReportes(_db.Table("Reportes"))
 
 _ahora = datetime.now(UTC)
 _EJEMPLOS = [
-    # id, tipo, severidad, estado, lat, lon, personas, minutos desde el ultimo reporte
-    ("inc-001", "inundacion", "alta", "derivado", -12.0431, -77.0282, 5, 5),
-    ("inc-002", "atoro", "media", "pendiente", -12.1211, -77.0282, 2, 20),
-    ("inc-003", "inundacion", "baja", "derivado", -11.9820, -77.0056, 1, 45),
-    ("inc-004", "otro", "media", "pendiente", -12.0565, -77.1182, 3, 12),
-    ("inc-005", "inundacion", "alta", "derivado", -12.1690, -77.0211, 4, 300),
+    # id, tipo, severidad, entidad que la atiende (None = pendiente; "municipalidad" o un
+    # tercero), lat, lon, personas, minutos desde el ultimo reporte
+    ("inc-001", "inundacion", "alta", "Bomberos Cía. N.º 27", -12.0431, -77.0282, 5, 5),
+    ("inc-002", "atoro", "media", None, -12.1211, -77.0282, 2, 20),
+    ("inc-003", "inundacion", "baja", "municipalidad", -11.9820, -77.0056, 1, 45),
+    ("inc-004", "otro", "media", None, -12.0565, -77.1182, 3, 12),
+    ("inc-005", "inundacion", "alta", "INDECI Lambayeque", -12.1690, -77.0211, 4, 300),
 ]
-for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
+for _id, _tipo, _sev, _quien, _lat, _lon, _n, _min in _EJEMPLOS:
     _ultimo = _ahora - timedelta(minutes=_min)
+    _est = "pendiente" if _quien is None else "atendido"
+    _atencion = None if _quien is None else Atencion(
+        responsable="municipalidad" if _quien == "municipalidad" else "tercero",
+        entidad=None if _quien == "municipalidad" else _quien,
+        por="dev-personal", fecha=_ultimo,
+    )
     _incidencias.crear(
         Incidencia(
             id=_id, tipo=_tipo, severidad=_sev, prioridad=_sev, num_reportes=_n, num_personas=_n,
             con_foto=_n > 1, lat=_lat, lon=_lon, geohash=geohash.encode(_lat, _lon), estado=_est,
-            creada=_ultimo - timedelta(minutes=30), ultimo_reporte=_ultimo,
+            creada=_ultimo - timedelta(minutes=30), ultimo_reporte=_ultimo, atencion=_atencion,
         )
     )
     for _k in range(_n):

@@ -60,12 +60,12 @@ export const ETIQUETA_PRIORIDAD: Record<PrioridadNivel, string> = {
 
 export const ETIQUETA_ESTADO: Record<EstadoIncidencia, string> = {
   pendiente: 'Pendiente',
-  derivado:  'Derivado',
+  atendido:  'Atendido',
 };
 
 export const COLOR_ESTADO: Record<EstadoIncidencia, string> = {
   pendiente: '#f97316',
-  derivado:  '#2563EB',
+  atendido:  '#16a34a',
 };
 
 // ─── SVG de pines ─────────────────────────────────────────────────────────────

@@ -33,7 +33,7 @@ La foto es opcional. El cliente puede enviar `accion` con `omitir` en cualquier 
 | `pedir_ubicacion` | `texto`, `permite_mapa` | Si el GPS se deniega, el cliente ofrece marcar un punto |
 | `url_subida` | `url`, `campos` (objeto), `foto_key`, `content_type`, `expira_en` (segundos), `max_bytes` | Subir con `POST` de formulario (ver arriba) |
 | `resumen` | `texto`, `opciones[]` | Resumen para confirmar |
-| `guardado` | `texto`, `incidencia_id`, `estado`, `tipo_incidencia`, `severidad` | Resultado final. `tipo_incidencia` (`inundacion`, `atoro` u `otro`) y `severidad` (`baja`, `media` o `alta`) son la clasificación del reporte; el cliente los usa para sugerir números de emergencia |
+| `guardado` | `texto`, `incidencia_id`, `estado`, `tipo_incidencia`, `severidad` | Resultado final. `tipo_incidencia` (`inundacion`, `atoro` u `otro`) y `severidad` (`baja`, `media` o `alta`) son la clasificación del reporte |
 | `error` | `codigo`, `texto` | Ver códigos abajo |
 
 Cada elemento de `opciones` tiene `valor` (igual que el `valor` de `accion`) y `etiqueta` (hasta 40 caracteres). El usuario puede pulsar la opción o escribir.

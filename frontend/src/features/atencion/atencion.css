@@ -1,0 +1,45 @@
+/* Ventana "Atender incidencia" (el marco viene de gestion.css: ge-overlay, ge-modal...) */
+.at-overlay { z-index: 60; }
+.at-modal { max-width: 600px; }
+
+.at-resumen { margin: 0; padding: 10px 12px; max-height: 190px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #1e293b; }
+.at-resumen:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.at-resumen-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+.at-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border: 1px solid #e2e8f0; border-radius: 7px; background: #fff;
+  color: #334155; font: inherit; font-size: 12.5px; font-weight: 600; text-decoration: none; cursor: pointer; white-space: nowrap; }
+.at-btn:hover { background: #f1f5f9; }
+.at-btn:focus-visible, .at-opcion:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
+.at-btn-llamar { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+.at-btn-llamar:hover { background: #fee2e2; }
+.at-btn-wsp, .at-btn-wsp-texto { background: #f0fdf4; border-color: #bbf7d0; color: #15803d; }
+.at-btn-wsp:hover, .at-btn-wsp-texto:hover { background: #dcfce7; }
+.at-btn-elegida { background: #eff6ff; border-color: #2563eb; color: #1d4ed8; }
+
+.at-entidades { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.at-entidad { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border: 1.5px solid #e2e8f0; border-radius: 9px; }
+.at-entidad-on { border-color: #2563eb; background: #f8faff; }
+.at-entidad-datos { display: flex; flex-direction: column; min-width: 0; }
+.at-entidad-nombre { font-weight: 600; font-size: 13px; color: #1e293b; }
+.at-entidad-numero { font-size: 12px; color: #64748b; font-variant-numeric: tabular-nums; }
+.at-entidad-acciones { display: flex; gap: 6px; flex-shrink: 0; }
+
+.at-quien { border: none; padding: 0; margin: 0; }
+.at-opcion { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1.5px solid #e2e8f0; border-radius: 9px; cursor: pointer; font-size: 13px; color: #334155; }
+.at-opcion + .at-opcion { margin-top: 6px; }
+.at-opcion-on { border-color: #16a34a; background: #f0fdf4; color: #166534; font-weight: 600; }
+.at-opcion input { margin: 0; accent-color: #16a34a; }
+.at-tercero { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.at-nota { resize: vertical; font-family: inherit; }
+.at-error { color: #dc2626; font-size: 12.5px; margin-right: auto; }
+
+/* Quién atiende, en la fila de la tabla y en el detalle */
+.ge-quien { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 11.5px; color: #166534; max-width: 190px; }
+.ge-quien span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ge-bloque-atencion { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 12px; }
+
+@media (max-width: 600px) {
+  .at-entidad { flex-direction: column; align-items: stretch; }
+  .at-entidad-acciones { justify-content: flex-end; }
+}
