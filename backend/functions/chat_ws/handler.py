@@ -259,6 +259,8 @@ def _procesar(
         elif _decision(mensaje, interpretacion, ("confirmar", "si")):
             return confirmar(c, ahora), []  # El handler guarda y responde con el resultado
     # Los demas mensajes se interpretan en las tareas 4 a 10: por ahora se repite la pregunta.
+    if c.paso == "inicio":  # Un saludo o una pregunta: basta con invitar a contar el problema
+        return c, [respuestas.para_paso(c)]
     return c, [respuestas.no_entendido(c), respuestas.para_paso(c)]
 
 

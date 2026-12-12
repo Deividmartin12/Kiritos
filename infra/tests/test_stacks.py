@@ -165,7 +165,7 @@ def test_solo_lo_publico_es_abierto(plantillas):
     rutas = _rutas_http(plantillas)
     assert "$default" not in rutas
     abiertas = {k for k, v in rutas.items() if v["AuthorizationType"] == "NONE"}
-    assert abiertas == {"GET /publico/{proxy+}"}
+    assert abiertas == {"GET /publico/{proxy+}", "GET /publico/lugares/{proxy+}"}
     for clave, ruta in rutas.items():
         if clave not in abiertas:
             assert ruta["AuthorizationType"] == "JWT", clave
@@ -185,6 +185,43 @@ def test_la_api_limita_peticiones_y_registra_accesos(plantillas):
     assert etapa["DefaultRouteSettings"]["ThrottlingBurstLimit"] > 0
     assert "requestId" in etapa["AccessLogSettings"]["Format"]
     assert "$context.path" not in etapa["AccessLogSettings"]["Format"]
+
+
+def test_la_busqueda_de_lugares_tiene_un_limite_propio_mas_bajo(plantillas):
+    etapa = unico(plantillas, "ApiStack", "AWS::ApiGatewayV2::Stage")
+    general = etapa["Properties"]["DefaultRouteSettings"]
+    lugares = etapa["Properties"]["RouteSettings"]["GET /publico/lugares/{proxy+}"]
+    assert 0 < lugares["ThrottlingRateLimit"] < general["ThrottlingRateLimit"]
+    assert 0 < lugares["ThrottlingBurstLimit"] < general["ThrottlingBurstLimit"]
+    # Sin la ruta creada antes, CloudFormation rechaza la configuracion por ruta.
+    ruta = next(
+        k for k, r in recursos(plantillas, "ApiStack", "AWS::ApiGatewayV2::Route").items()
+        if r["Properties"]["RouteKey"] == "GET /publico/lugares/{proxy+}"
+    )
+    assert ruta in como_lista(etapa.get("DependsOn", []))
+
+
+def test_la_api_solo_lee_las_fotos_para_firmar_su_url(plantillas):
+    entorno = funcion_por_handler(plantillas, "functions.api_rest.main.handler")["Properties"]["Environment"]["Variables"]
+    assert "BUCKET_FOTOS" in entorno
+    s3 = [
+        s for s in sentencias(plantillas, "ApiStack")
+        if any(a.startswith("s3:") for a in como_lista(s["Action"]))
+    ]
+    assert len(s3) == 1
+    assert como_lista(s3[0]["Action"]) == ["s3:GetObject"]  # Ni escribir ni listar
+    assert json.dumps(s3[0]["Resource"]).endswith('/fotos/*"]]}')
+
+
+def test_la_api_solo_consulta_lugares_en_location_service(plantillas):
+    geo = [
+        s for s in sentencias(plantillas, "ApiStack")
+        if any(a.startswith("geo") for a in como_lista(s["Action"]))
+    ]
+    assert len(geo) == 1
+    assert set(como_lista(geo[0]["Action"])) == {"geo-places:Geocode", "geo-places:ReverseGeocode"}
+    recurso = json.dumps(geo[0]["Resource"])
+    assert "provider/default" in recurso and "geo-places" in recurso
 
 
 def test_el_cors_de_la_api_no_acepta_cualquier_origen(plantillas):
@@ -220,6 +257,15 @@ def test_solo_connect_tiene_autorizador_y_no_se_usa_cache(plantillas):
     assert "AuthorizerResultTtlInSeconds" not in aut
 
 
+def test_la_etapa_websocket_espera_el_rol_de_logs_de_la_cuenta(plantillas):
+    """Sin el rol de CloudWatch en la cuenta, API Gateway rechaza los logs de una etapa WebSocket."""
+    cuenta = unico(plantillas, "ChatStack", "AWS::ApiGateway::Account")
+    assert cuenta["Properties"]["CloudWatchRoleArn"]
+    [clave_cuenta] = recursos(plantillas, "ChatStack", "AWS::ApiGateway::Account")
+    etapa = unico(plantillas, "ChatStack", "AWS::ApiGatewayV2::Stage")
+    assert clave_cuenta in como_lista(etapa.get("DependsOn", []))
+
+
 def test_el_websocket_limita_mensajes_y_no_registra_la_url(plantillas):
     etapa = unico(plantillas, "ChatStack", "AWS::ApiGatewayV2::Stage")["Properties"]
     assert etapa["StageName"] == "prod"
@@ -234,7 +280,7 @@ def test_el_chat_tiene_las_variables_que_el_backend_exige(plantillas):
     entorno = funcion_por_handler(plantillas, "functions.chat_ws.handler.manejador")["Properties"]["Environment"]["Variables"]
     assert set(config.VARIABLES_OBLIGATORIAS) <= set(entorno)
     assert {"TABLA_INCIDENCIAS", "TABLA_REPORTES", "TABLA_CONVERSACIONES", "TABLA_CONEXIONES", "TABLA_LIMITES"} <= set(entorno)
-    assert entorno["MODELO_ID"] == "us.amazon.nova-2-lite-v1:0"
+    assert entorno["MODELO_ID"] == "amazon.nova-lite-v1:0"
 
 
 def test_el_chat_tiene_el_tiempo_maximo_que_admite_el_websocket(plantillas):
@@ -257,10 +303,25 @@ def test_el_chat_solo_usa_las_acciones_que_el_codigo_llama(plantillas):
     assert acciones <= permitidas, acciones - permitidas
 
 
-def test_bedrock_solo_se_invoca_por_el_perfil_de_inferencia(plantillas):
+def test_bedrock_solo_invoca_el_modelo_en_la_region_del_proyecto(plantillas):
+    """Sin perfil entre Regiones: el proyecto no admite acciones entre Regiones (#15)."""
     bedrock = [s for s in sentencias(plantillas, "ChatStack") if "bedrock:InvokeModel" in como_lista(s["Action"])]
-    assert len(bedrock) == 2
-    [modelo] = [s for s in bedrock if "Condition" in s]
+    assert len(bedrock) == 1
+    recurso = json.dumps(bedrock[0]["Resource"])
+    assert "foundation-model/amazon.nova-lite-v1:0" in recurso
+    assert "us-east-2" in recurso and "bedrock:*" not in recurso
+
+
+def test_un_perfil_entre_regiones_solo_permite_el_modelo_por_ese_perfil():
+    """Si alguien elige un perfil (`-c modelo_id=us....`), el modelo base solo se usa a traves de el."""
+    import aws_cdk as cdk
+
+    from stacks.chat_stack import _permisos_bedrock
+
+    stack = cdk.Stack(cdk.App(), "Prueba", env=cdk.Environment(account="111111111111", region="us-east-2"))
+    sentencias_ = [s.to_statement_json() for s in _permisos_bedrock(stack, "us.amazon.nova-2-lite-v1:0")]
+    assert len(sentencias_) == 2
+    [modelo] = [s for s in sentencias_ if "Condition" in s]
     assert "bedrock:InferenceProfileArn" in modelo["Condition"]["StringLike"]
 
 

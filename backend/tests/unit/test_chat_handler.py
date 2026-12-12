@@ -259,7 +259,7 @@ def test_reanudar_despues_de_reconectar_retoma_el_paso_con_la_conexion_nueva(dep
 def test_texto_vacio_con_espacios_repite_la_pregunta(deps, sala, repo):
     procesar(evento(cuerpo={"tipo": "texto", "texto": "     "}), deps)
     assert guardada(repo).paso == "inicio"
-    assert sala.mensajes == [respuestas.no_entendido(guardada(repo)), respuestas.saludo()]
+    assert sala.mensajes == [respuestas.saludo()]
 
 
 def test_mensajes_aun_no_soportados_repiten_la_pregunta_actual(deps, sala, repo):
@@ -461,7 +461,7 @@ def test_un_texto_que_no_es_descripcion_repite_la_pregunta(deps, sala, repo):
     _con_modelo(deps, {"intencion": "otra", "es_descripcion": False, "direccion": None})
     procesar(evento(cuerpo={"tipo": "texto", "texto": "hola, que hora es?"}), deps)
     assert guardada(repo).descripcion is None
-    assert sala.mensajes == [respuestas.no_entendido(guardada(repo)), respuestas.saludo()]
+    assert sala.mensajes == [respuestas.saludo()]
 
 
 def test_una_respuesta_corta_no_llama_al_modelo_y_no_es_descripcion(deps, sala, repo):

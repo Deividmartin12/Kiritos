@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from common.models import Clasificacion, Incidencia, Reporte
 from common.repositorios.incidencias import RepositorioIncidencias
 from common.repositorios.reportes import RepositorioReportes
 from functions.api_rest import dependencias
+from functions.api_rest.fotos import EXPIRA_EN, FirmadorFotos
 from functions.api_rest.main import app
 
 AHORA = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
@@ -45,6 +47,8 @@ def cliente(repos):
     incidencias, reportes = repos
     app.dependency_overrides[dependencias.repo_incidencias] = lambda: incidencias
     app.dependency_overrides[dependencias.repo_reportes] = lambda: reportes
+    firmador = FirmadorFotos("fotos-prueba")  # El mismo cliente que en Lambda (Region del entorno)
+    app.dependency_overrides[dependencias.firmador_fotos] = lambda: firmador
 
     def usuario():
         if c.usuario is None:
@@ -140,6 +144,45 @@ def test_admin_detalle_con_reportes(cliente, repos):
     assert len(cliente.get("/admin/incidencias/a/reportes").json()) == 2
     assert cliente.get("/admin/incidencias/zzz").status_code == 404
     assert cliente.get("/admin/incidencias/zzz/reportes").status_code == 404
+
+
+CLAVE_FOTO = "fotos/" + "a" * 32 + "/" + "b" * 32 + ".jpg"
+
+
+def test_admin_detalle_trae_la_url_de_la_foto_solo_si_hay_foto(cliente, repos):
+    inc, rep = repos
+    inc.crear(incidencia("a"))
+    rep.guardar(reporte("r1", "a", "ana").model_copy(update={"foto_key": CLAVE_FOTO}))
+    rep.guardar(reporte("r2", "a", "luis", 1))
+    cliente.usuario = PERSONAL
+    por_id = {x["id"]: x for x in cliente.get("/admin/incidencias/a").json()["reportes"]}
+    assert por_id["r2"]["foto_url"] is None
+    url = urlsplit(por_id["r1"]["foto_url"])
+    assert url.hostname == "fotos-prueba.s3.us-east-2.amazonaws.com"  # Bucket privado, URL firmada
+    assert url.path == "/" + CLAVE_FOTO
+    consulta = parse_qs(url.query)
+    assert consulta["X-Amz-Expires"] == [str(EXPIRA_EN)] and "X-Amz-Signature" in consulta
+    [con_foto] = [x for x in cliente.get("/admin/incidencias/a/reportes").json() if x["foto_url"]]
+    assert con_foto["id"] == "r1"
+
+
+def test_admin_no_firma_claves_fuera_de_las_fotos(cliente, repos):
+    inc, rep = repos
+    inc.crear(incidencia("a"))
+    rep.guardar(reporte("r1", "a").model_copy(update={"foto_key": "otra-carpeta/secreto.jpg"}))
+    cliente.usuario = PERSONAL
+    [r] = cliente.get("/admin/incidencias/a").json()["reportes"]
+    assert r["foto_key"] == "otra-carpeta/secreto.jpg" and r["foto_url"] is None
+
+
+def test_las_fotos_no_salen_por_lo_publico_ni_sin_ser_personal(cliente, repos):
+    inc, rep = repos
+    inc.crear(incidencia("a"))
+    rep.guardar(reporte("r1", "a").model_copy(update={"foto_key": CLAVE_FOTO}))
+    assert "foto_url" not in cliente.get("/publico/incidencias/a").text
+    assert "foto_key" not in cliente.get("/publico/incidencias/a").text
+    cliente.usuario = CIUDADANO
+    assert cliente.get("/admin/incidencias/a").status_code == 403
 
 
 def test_admin_cambia_estado_y_sube_la_version(cliente, repos):

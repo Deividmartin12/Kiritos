@@ -28,7 +28,7 @@ function tiempoRelativo(iso: string): string {
   if (m < 60) return `hace ${m} min`;
   const h = Math.floor(m / 60);
   if (h < 24) return `hace ${h}h`;
-  return `hace ${Math.floor(h/24)}d`;
+  return `hace ${Math.floor(h / 24)}d`;
 }
 
 const ESTADOS_POSIBLES: { valor: EstadoIncidencia; label: string }[] = [
@@ -37,9 +37,9 @@ const ESTADOS_POSIBLES: { valor: EstadoIncidencia; label: string }[] = [
 ];
 
 const PRIORIDADES_POSIBLES: { valor: PrioridadNivel; label: string }[] = [
-  { valor: 'alta',  label: 'Alta'  },
+  { valor: 'alta', label: 'Alta' },
   { valor: 'media', label: 'Media' },
-  { valor: 'baja',  label: 'Baja'  },
+  { valor: 'baja', label: 'Baja' },
 ];
 
 // ─── Detalle / edición de una incidencia ──────────────────────────────────────
@@ -55,23 +55,58 @@ function Contenedor({ variante, children }: { variante: 'modal' | 'lateral'; chi
   );
 }
 
+function FotosReportes({ reportes, cargando, onVencida }: { reportes: Reporte[]; cargando: boolean; onVencida: () => void }) {
+  const conFoto = reportes.filter(r => r.foto_url);
+  // Una URL vencida o rota no debe pedir el detalle en bucle: se reintenta una sola vez.
+  const [reintentada, setReintentada] = useState(false);
+  const [fallidas, setFallidas] = useState<Set<string>>(new Set());
+  function alFallar(id: string) {
+    if (!reintentada) { setReintentada(true); onVencida(); return; }
+    setFallidas(prev => new Set(prev).add(id));
+  }
+  return (
+    <div className="ge-bloque">
+      <p className="ge-bloque-label">{conFoto.length > 1 ? `Fotografías adjuntas (${conFoto.length})` : 'Fotografía adjunta'}</p>
+      {cargando && conFoto.length === 0 && <div className="ge-foto-placeholder">Cargando foto…</div>}
+      {!cargando && conFoto.length === 0 && (
+        <div className="ge-foto-placeholder"><Camera size={16} className="ge-ico-inline" /> {hayApi ? 'No se pudo obtener la foto.' : 'Modo demostración: sin foto real.'}</div>
+      )}
+      <div className="ge-fotos">
+        {conFoto.map(r => fallidas.has(r.id) ? (
+          <div key={r.id} className="ge-foto-placeholder">No se pudo cargar la foto. Cierra y vuelve a abrir el detalle.</div>
+        ) : (
+          <a key={r.id} href={r.foto_url!} target="_blank" rel="noopener noreferrer" className="ge-foto-enlace" title="Abrir la foto en tamaño completo">
+            <img src={r.foto_url!} alt={r.descripcion ? `Foto del reporte: ${r.descripcion}` : 'Foto del reporte'} className="ge-foto-img" loading="lazy" onError={() => alFallar(r.id)} />
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function PanelDetalle({
   inc, variante, onCerrar, onGuardar,
 }: { inc: Incidencia; variante: 'modal' | 'lateral'; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => Promise<void> }) {
   const [prioridad, setPrioridad] = useState<PrioridadNivel>(inc.prioridad);
-  const [estado,    setEstado]    = useState<EstadoIncidencia>(inc.estado);
-  const [guardado,  setGuardado]  = useState(false);
+  const [estado, setEstado] = useState<EstadoIncidencia>(inc.estado);
+  const [guardado, setGuardado] = useState(false);
   const [guardando, setGuardando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
-  const [reportes,  setReportes]  = useState<Reporte[]>([]);
+  const [reportes, setReportes] = useState<Reporte[]>([]);
+  const [cargandoReportes, setCargandoReportes] = useState(hayApi);
+  // Sube para volver a pedir el detalle (las URL de las fotos vencen a los 15 minutos).
+  const [recarga, setRecarga] = useState(0);
 
   // Reportes individuales de la incidencia (descripción y resumen de la IA).
   useEffect(() => {
     if (!hayApi) return;
     let activo = true;
-    api.detalleAdmin(inc.id).then(d => { if (activo) setReportes(d.reportes); }).catch(() => {});
+    api.detalleAdmin(inc.id)
+      .then(d => { if (activo) setReportes(d.reportes); })
+      .catch(() => { })
+      .finally(() => { if (activo) setCargandoReportes(false); });
     return () => { activo = false; };
-  }, [inc.id]);
+  }, [inc.id, recarga]);
 
   async function handleGuardar() {
     setGuardando(true);
@@ -134,11 +169,11 @@ function PanelDetalle({
           </div>
           <div className="ge-ia-fila">
             <span>Severidad:</span>
-            <strong>{inc.severidad.charAt(0).toUpperCase()+inc.severidad.slice(1)}</strong>
+            <strong>{inc.severidad.charAt(0).toUpperCase() + inc.severidad.slice(1)}</strong>
           </div>
           <div className="ge-ia-fila">
             <span>Prioridad asignada:</span>
-            <span className="ge-badge" style={{ background:`${COLOR_PRIORIDAD[inc.prioridad]}18`, color:COLOR_PRIORIDAD[inc.prioridad], border:`1px solid ${COLOR_PRIORIDAD[inc.prioridad]}45` }}>
+            <span className="ge-badge" style={{ background: `${COLOR_PRIORIDAD[inc.prioridad]}18`, color: COLOR_PRIORIDAD[inc.prioridad], border: `1px solid ${COLOR_PRIORIDAD[inc.prioridad]}45` }}>
               {ETIQUETA_PRIORIDAD[inc.prioridad]}
             </span>
           </div>
@@ -176,24 +211,23 @@ function PanelDetalle({
           <MiniMapa lat={inc.lat} lon={inc.lon} color={colorP} />
         </div>
 
-        {/* Foto placeholder */}
+        {/* Fotos de los reportes (URL firmada por la API, solo personal) */}
         {inc.con_foto && (
-          <div className="ge-bloque">
-            <p className="ge-bloque-label">Fotografía adjunta</p>
-            <div className="ge-foto-placeholder">
-              <Camera size={16} className="ge-ico-inline" /> Foto disponible — se cargará desde S3 cuando el backend esté conectado
-            </div>
-          </div>
+          <FotosReportes
+            reportes={reportes}
+            cargando={cargandoReportes}
+            onVencida={() => setRecarga(n => n + 1)}
+          />
         )}
 
         {/* RF10: Modificar prioridad */}
         <div className="ge-bloque">
-          <p className="ge-bloque-label">Modificar prioridad (RF10)</p>
+          <p className="ge-bloque-label">Modificar prioridad</p>
           <div className="ge-select-grupo">
             {PRIORIDADES_POSIBLES.map(({ valor, label }) => (
               <button key={valor}
                 className={`ge-sel-btn ${prioridad === valor ? 'ge-sel-btn-on' : ''}`}
-                style={prioridad === valor ? { background:`${COLOR_PRIORIDAD[valor]}18`, color:COLOR_PRIORIDAD[valor], borderColor:COLOR_PRIORIDAD[valor] } : {}}
+                style={prioridad === valor ? { background: `${COLOR_PRIORIDAD[valor]}18`, color: COLOR_PRIORIDAD[valor], borderColor: COLOR_PRIORIDAD[valor] } : {}}
                 onClick={() => setPrioridad(valor)}>
                 {label}
               </button>
@@ -203,7 +237,7 @@ function PanelDetalle({
 
         {/* RF11: Actualizar estado */}
         <div className="ge-bloque">
-          <p className="ge-bloque-label">Actualizar estado (RF11)</p>
+          <p className="ge-bloque-label">Actualizar estado </p>
           <select className="ge-select" value={estado} onChange={e => setEstado(e.target.value as EstadoIncidencia)}>
             {ESTADOS_POSIBLES.map(({ valor, label }) => (
               <option key={valor} value={valor}>{label}</option>
@@ -436,8 +470,8 @@ function ThOrden({ col, etiqueta, orden, onOrden }: {
 export default function GestionEmergencias() {
   const { todas: datos, setTodas: setDatos, cargando, error, recargar } = useIncidencias('admin');
   const { sesion, cerrarSesion } = useAuth();
-  const [vista,    setVista]    = useState<'lista' | 'mapa'>('lista');
-  const [detalle,  setDetalle]  = useState<Incidencia | null>(null);
+  const [vista, setVista] = useState<'lista' | 'mapa'>('lista');
+  const [detalle, setDetalle] = useState<Incidencia | null>(null);
   // Pin tocado en el mapa (su popup está abierto). Distinto de `detalle`, que es lo que muestra el panel.
   const [seleccionada, setSeleccionada] = useState<Incidencia | null>(null);
   const [busqueda, setBusqueda] = useState('');
@@ -448,7 +482,7 @@ export default function GestionEmergencias() {
   const [soloSinAtender, setSoloSinAtender] = useState(false);
   const [soloFoto, setSoloFoto] = useState(false);
   const [orden, setOrden] = useState<{ col: ColumnaOrden; dir: DirOrden }>({ col: 'prioridad', dir: 'desc' });
-  const [agrupar,  setAgrupar]  = useState<'incidencias' | 'reportes'>('incidencias');
+  const [agrupar, setAgrupar] = useState<'incidencias' | 'reportes'>('incidencias');
   const [reportesPor, setReportesPor] = useState<Record<string, Reporte[]>>({});
   const [cargandoRep, setCargandoRep] = useState(false);
   const [ocupadas, setOcupadas] = useState<Set<string>>(new Set());
@@ -541,7 +575,7 @@ export default function GestionEmergencias() {
     }
     return true;
   }).sort((a, b) => comparar(a, b, orden.col, orden.dir)),
-  [datos, filTipo, filPrio, filEst, soloCriticas, soloSinAtender, soloFoto, busqueda, orden]);
+    [datos, filTipo, filPrio, filEst, soloCriticas, soloSinAtender, soloFoto, busqueda, orden]);
 
   // Vista «por reporte»: carga los reportes de cada incidencia visible (una sola vez por incidencia).
   const idsVisibles = filtradas.map(i => i.id).join('|');
@@ -561,7 +595,7 @@ export default function GestionEmergencias() {
       if (activo) setReportesPor(prev => ({ ...prev, ...Object.fromEntries(pares) }));
     }).finally(() => { if (activo) setCargandoRep(false); });
     return () => { activo = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vista, agrupar, idsVisibles]);
 
   const filasReporte = useMemo<ReporteFila[]>(() => {
@@ -574,7 +608,7 @@ export default function GestionEmergencias() {
   }, [agrupar, filtradas, reportesPor, busqueda, soloFoto]);
 
   const porReporte = vista === 'lista' && agrupar === 'reportes';
-  const total  = porReporte ? filasReporte.length : filtradas.length;
+  const total = porReporte ? filasReporte.length : filtradas.length;
   const unidad = porReporte ? 'reporte' : 'incidencia';
 
   return (
@@ -584,7 +618,7 @@ export default function GestionEmergencias() {
         <div className="ge-header-id">
           <div className="ge-logo">
             <svg width="22" height="22" viewBox="0 0 48 48" fill="none">
-              <circle cx="24" cy="24" r="24" fill="#2563EB"/>
+              <circle cx="24" cy="24" r="24" fill="#2563EB" />
               <text x="24" y="31" textAnchor="middle" fontSize="20" fontWeight="bold" fill="white" fontFamily="system-ui">K</text>
             </svg>
           </div>
@@ -617,7 +651,7 @@ export default function GestionEmergencias() {
               value={busqueda} onChange={e => setBusqueda(e.target.value)} />
             <select className="ge-select-sm" value={filTipo} onChange={e => setFilTipo(e.target.value)} aria-label="Filtrar por tipo">
               <option value="todos">Todos los tipos</option>
-              {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
+              {(['inundacion', 'atoro', 'otro'] as TipoIncidencia[]).map(t => <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
             </select>
             <select className="ge-select-sm" value={filEst} onChange={e => setFilEst(e.target.value)} aria-label="Filtrar por estado">
               <option value="todos">Todos los estados</option>

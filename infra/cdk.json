@@ -5,7 +5,7 @@
     "exclude": ["cdk.out", "tests", "**/__pycache__", ".venv"]
   },
   "context": {
-    "modelo_id": "us.amazon.nova-2-lite-v1:0",
+    "modelo_id": "amazon.nova-lite-v1:0",
     "permitir_localhost": false,
     "origenes_extra": [],
     "@aws-cdk/core:defaultCrossStackReferences": "weak"

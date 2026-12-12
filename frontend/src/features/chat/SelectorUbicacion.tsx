@@ -1,11 +1,10 @@
 /**
  * SelectorUbicacion — hoja de selección de ubicación con tres modos:
  *   1. GPS automático
- *   2. Búsqueda de dirección (Nominatim, solo modo simulado)
+ *   2. Búsqueda de calle y número (Amazon Location Service vía backend)
  *   3. Marcar en el mapa (callback al componente padre)
  *
- * Con VITE_WS_URL se usa como paso obligatorio antes del chat (`obligatorio`). Antes: solo modo simulado. En producción las direcciones viajan
- * como texto y la Lambda geocodifica con Amazon Location Service.
+ * Con VITE_WS_URL se usa como paso obligatorio antes del chat (`obligatorio`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { UbicacionChat } from '../../types';
@@ -166,7 +165,7 @@ export default function SelectorUbicacion({
       } finally {
         setBuscando(false);
       }
-    }, 500);
+    }, 700);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [textoBusqueda]);
 

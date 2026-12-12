@@ -300,6 +300,7 @@ class ServidorChat:
     async def _atender(self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
         conexion_id = uuid.uuid4().hex[:12]
         try:
+
             aceptada = await self._abrir(lector, escritor)
             if aceptada is None:
                 return
@@ -596,11 +597,13 @@ def puerto_libre(puerto: int) -> bool:
 
 
 REGION_BEDROCK = "us-east-2"
-MODELO_REAL_POR_DEFECTO = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+MODELO_REAL_POR_DEFECTO = "amazon.nova-lite-v1:0"  # El mismo que usa el despliegue
 
 
-def cliente_bedrock_real(perfil: str | None, credenciales: dict[str, str] | None) -> Any:
-    """Cliente `bedrock-runtime` contra AWS de verdad.
+def cliente_aws_real(
+    servicio: str, perfil: str | None, credenciales: dict[str, str] | None
+) -> Any:
+    """Cliente de AWS de verdad (`bedrock-runtime`, `geo-places`).
 
     Usa credenciales reales (las claves que ya estaban en el entorno o, si no habia, un perfil
     de AWS, que ademas las renueva solas), no las falsas de moto.
@@ -611,10 +614,10 @@ def cliente_bedrock_real(perfil: str | None, credenciales: dict[str, str] | None
 
     cfg = Config(read_timeout=10, retries={"max_attempts": 3, "mode": "adaptive"})
     if credenciales:
-        cliente = boto3.client("bedrock-runtime", region_name=REGION_BEDROCK, config=cfg, **credenciales)
+        cliente = boto3.client(servicio, region_name=REGION_BEDROCK, config=cfg, **credenciales)
     else:
         sesion = boto3.Session(profile_name=perfil or "default", region_name=REGION_BEDROCK)
-        cliente = sesion.client("bedrock-runtime", config=cfg)
+        cliente = sesion.client(servicio, config=cfg)
     # Moto intercepta todos los clientes y no implementa `converse`; este deja de pasar por el.
     cliente.meta.events.unregister("before-send", botocore_stubber)
     return cliente
@@ -629,7 +632,7 @@ def verificar_bedrock(cliente: Any, modelo_id: str) -> None:
     )
 
 
-def preparar_servicios(modelo_real: str | None = None) -> dict[str, Any]:
+def preparar_servicios(modelo_real: str | None = None, lugares_real: bool = False) -> dict[str, Any]:
     """Moto (con los datos de ejemplo de dev_server) y los simuladores de Bedrock y Location.
 
     Con `modelo_real` (id de modelo o perfil de inferencia) el interpretador y el clasificador
@@ -638,7 +641,7 @@ def preparar_servicios(modelo_real: str | None = None) -> dict[str, Any]:
     # Credenciales reales, antes de que se sustituyan por las falsas de moto.
     perfil = os.environ.get("AWS_PROFILE")
     reales = None
-    if modelo_real and os.environ.get("AWS_ACCESS_KEY_ID") and not perfil:
+    if (modelo_real or lugares_real) and os.environ.get("AWS_ACCESS_KEY_ID") and not perfil:
         reales = {
             "aws_access_key_id": os.environ["AWS_ACCESS_KEY_ID"],
             "aws_secret_access_key": os.environ["AWS_SECRET_ACCESS_KEY"],
@@ -653,24 +656,36 @@ def preparar_servicios(modelo_real: str | None = None) -> dict[str, Any]:
     os.environ.pop("AWS_PROFILE", None)
     if modelo_real:
         os.environ["MODELO_ID"] = modelo_real
-    import dev_server  # noqa: F401 - arranca moto y siembra las incidencias de ejemplo
+    import dev_server
     from dev_simulados import preparar_entorno
 
     servicios = preparar_entorno()
     if modelo_real:
-        cliente = cliente_bedrock_real(perfil, reales)
+        cliente = cliente_aws_real("bedrock-runtime", perfil, reales)
         verificar_bedrock(cliente, modelo_real)
         servicios["bedrock"] = cliente
+    if lugares_real:
+        from functions.api_rest import dependencias
+
+        lugares = cliente_aws_real("geo-places", perfil, reales)
+        servicios["lugares"] = lugares
+        # La API (busqueda de la pantalla de ubicacion) usa el mismo cliente real.
+        dev_server.app.dependency_overrides[dependencias.cliente_lugares] = lambda: lugares
     config.validar_entorno()
     return servicios
 
 
 async def _servir(args: argparse.Namespace) -> None:
-    servicios = preparar_servicios(args.bedrock_real)
+    servicios = preparar_servicios(args.bedrock_real, args.lugares_real)
     servidor = ServidorChat(servicios, puerto=args.puerto_ws)
     await servidor.iniciar()
     servidor.iniciar_avisos()
     print(f"Chat:  ws://127.0.0.1:{servidor.puerto}/?identidad=ana&tipo=invitado")
+    print("Lugares: Amazon Location REAL (con costo)." if args.lugares_real else "Lugares: simulados.")
+    if args.bedrock_real:
+        print(f"Modelo: Bedrock REAL ({args.bedrock_real}, {REGION_BEDROCK}). Cada mensaje tiene costo y sale a AWS.")
+    else:
+        print("Modelo: simulado (sin costo, no sale de tu equipo).")
     if not args.sin_api:
         if not puerto_libre(args.puerto_api):
             print(f"API:   el puerto {args.puerto_api} esta ocupado (¿ya corre `uvicorn dev_server:app`?). "
@@ -690,6 +705,10 @@ def main() -> None:
     ap.add_argument(
         "--bedrock-real", nargs="?", const=MODELO_REAL_POR_DEFECTO, metavar="MODELO_ID",
         help=f"Llamar a Bedrock de verdad (con costo). Sin valor usa {MODELO_REAL_POR_DEFECTO}",
+    )
+    ap.add_argument(
+        "--lugares-real", action="store_true",
+        help="Usar Amazon Location Service de verdad (con costo) para buscar calles y direcciones",
     )
     ap.add_argument("--demo", action="store_true", help="Ejecutar conversaciones de ejemplo y salir")
     args = ap.parse_args()

@@ -46,6 +46,11 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
   const [ubicacionLista, setUbicacionLista] = useState(false);
   const listaRef = useRef(false);
   const ubicacionPendiente = useRef<{ lat: number; lon: number; origen: 'gps' | 'mapa' } | null>(null);
+  // Última ubicación que dio la persona. Si el servidor empieza una conversación nueva (cancelar,
+  // reporte guardado, conversación vencida) y la vuelve a pedir, se le reenvía sin preguntar otra vez.
+  const ultimaUbicacion = useRef<{ lat: number; lon: number; origen: 'gps' | 'mapa' } | null>(null);
+  const reenviada = useRef(false);
+  const reinicioEnviado = useRef(false);
   const socketRef = useRef<ChatSocket | null>(null);
   const pasoRef = useRef('inicio');
   const urlFotoRef = useRef<{ ok: (u: UrlSubida & { foto_key: string }) => void; fallo: (e: Error) => void } | null>(null);
@@ -70,6 +75,14 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
       return;
     }
     if (!listaRef.current && m.tipo !== 'error') return;
+    if (m.tipo === 'error' && m.codigo === 'ubicacion_invalida') ultimaUbicacion.current = null;
+    if (m.tipo === 'pedir_ubicacion' && ultimaUbicacion.current && !reenviada.current) {
+      // La ubicación ya se pidió antes del chat: se reenvía en silencio (una vez por pedido) y la
+      // persona puede seguir con su descripción o con la calle donde ocurre el problema.
+      reenviada.current = true;
+      if (socketRef.current?.enviar({ tipo: 'ubicacion', ...ultimaUbicacion.current })) return;
+    }
+    if (m.tipo !== 'pedir_ubicacion' && m.tipo !== 'error') reenviada.current = false;
     setEsperando(false);
     let msg: MensajeChat;
     switch (m.tipo) {
@@ -126,7 +139,15 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
   }, []);
 
   useEffect(() => {
-    if (conexion !== 'conectado' || !ubicacionPendiente.current) return;
+    if (conexion !== 'conectado') return;
+    // Al abrir la página el chat está vacío, pero el servidor guarda la conversación 24 h. Sin este
+    // reinicio, un reporte a medias de antes salta pasos (pide la foto justo después de la ubicación).
+    // Las reconexiones dentro de la misma página sí retoman la conversación.
+    if (!reinicioEnviado.current) {
+      reinicioEnviado.current = true;
+      socketRef.current?.enviar({ tipo: 'accion', valor: 'cancelar' });
+    }
+    if (!ubicacionPendiente.current) return;
     const punto = ubicacionPendiente.current;
     ubicacionPendiente.current = null;
     socketRef.current?.enviar({ tipo: 'ubicacion', ...punto });
@@ -173,6 +194,8 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
         const punto = { lat: ubic.lat, lon: ubic.lng, origen: ubic.fuente === 'gps' ? 'gps' as const : 'mapa' as const };
         puntoRef.current = { lat: ubic.lat, lon: ubic.lng };
         listaRef.current = true;
+        ultimaUbicacion.current = punto;
+        reenviada.current = false;
         setUbicacionLista(true);
         cbUbicacion.current?.(ubic);
         if (socketRef.current?.abierto) {

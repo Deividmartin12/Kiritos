@@ -67,6 +67,8 @@ export function urlConIdentidad(base: string, identidad: string, tipo: 'cuenta' 
   if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
     u.searchParams.set('identidad', identidad);
     u.searchParams.set('tipo', tipo);
+  } else {
+    u.searchParams.set('invitado', identidad);
   }
   return u.toString();
 }

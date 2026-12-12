@@ -7,7 +7,7 @@ Todo en la Región del proyecto, **us-east-2**. Confírmala en AWS Settings > Vi
 | `HostingStack` | App de Amplify Hosting (web estática, rama `main`, despliegue manual) |
 | `AuthStack` | User Pool de Cognito del personal, cliente web y grupo `municipalidad` |
 | `DataStack` | Tablas DynamoDB (`Incidencias` con Stream, `Reportes`, `Conversaciones`, `Conexiones`, `Limites`) y bucket de fotos |
-| `ApiStack` | HTTP API + Lambda FastAPI. `/publico` abierto; `/admin` y `/ciudadano` con el ID token de Cognito |
+| `ApiStack` | HTTP API + Lambda FastAPI. `/publico` abierto (incluye `/publico/lugares`, la búsqueda de calles con Amazon Location, con su propio límite de peticiones); `/admin` y `/ciudadano` con el ID token de Cognito |
 | `ChatStack` | WebSocket API + Lambda del chat + Lambda autorizadora |
 | `EventosStack` | Stream de `Incidencias` → Lambda Notificar → WebSocket, con cola de avisos fallidos |
 
@@ -27,8 +27,9 @@ source .venv/bin/activate
 
 ## Antes del primer despliegue
 
-1. **Modelo de Bedrock.** `cdk.json` usa `us.amazon.nova-2-lite-v1:0`, un perfil de inferencia que puede procesar la petición en otras Regiones de EE. UU. Esto choca con la regla del proyecto de no hacer acciones entre Regiones y sigue **pendiente** (`docs/decisiones.md` #15). Si se usa, hay que activar el acceso al modelo en la consola de Bedrock. Para cambiarlo: `-c modelo_id=<id>`.
+1. **Modelo de Bedrock.** `cdk.json` usa `amazon.nova-lite-v1:0`, bajo demanda en us-east-2: no sale de la Región, como exige el proyecto (`docs/decisiones.md` #15). Acepta imágenes y no requiere formulario de uso. Para cambiarlo: `-c modelo_id=<id>`. Un perfil `us.*` o `global.*` puede procesar en otras Regiones y el plan del proyecto no admite funciones entre Regiones.
 2. **`AuthStack` ya desplegado.** Si ya lo desplegaste antes, este despliegue borra los grupos `operador` y `gerente`. Antes, guarda quién estaba en cada uno (ver "Migrar desde los grupos" en el README principal).
+3. **Rol de API Gateway para CloudWatch.** `ChatStack` configura en la cuenta el rol con el que API Gateway escribe los logs de acceso del WebSocket (`AWS::ApiGateway::Account`). Sin él la etapa WebSocket no se crea. Es un ajuste único por cuenta y Región: borrar el stack no lo quita.
 
 ## Desplegar
 
@@ -64,7 +65,7 @@ Sintetizan los seis stacks (sin desplegar) y comprueban, entre otras cosas, que 
 Todo es de pago por uso. Sin tráfico, el costo fijo es casi cero: no hay servidores ni capacidad reservada. Lo que crece con el uso:
 
 - **Bedrock**: cada reporte clasificado es una llamada multimodal. Es lo más caro por reporte.
-- **Location Service**: cada dirección escrita se geocodifica con `IntendedUse=Storage`, que cuesta más que una consulta simple (`docs/decisiones.md` #22).
+- **Location Service**: cada dirección escrita en el chat y cada búsqueda en la pantalla de ubicación se geocodifican con `IntendedUse=Storage`, que cuesta más que una consulta simple (`docs/decisiones.md` #22). La dirección del GPS usa `ReverseGeocode` con `SingleUse`. La ruta `/publico/lugares/*` es abierta (el invitado no tiene token) y la limita la etapa a 10 peticiones por segundo (ráfaga de 20) para acotar el gasto. No hay WAF: si se necesita un límite por IP, hay que añadirlo.
 - **API Gateway, Lambda y DynamoDB**: por petición. La recuperación a un punto en el tiempo de `Incidencias` y `Reportes` cobra por GB guardado.
 - **CloudWatch Logs**: 30 días de retención en todos los grupos.
 

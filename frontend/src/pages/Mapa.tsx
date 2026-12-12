@@ -35,7 +35,7 @@ function Header({ onReportar }: { onReportar: () => void }) {
       </div>
       <div className="km-header-acciones">
         <MenuMunicipalidad />
-        <button className="km-btn km-btn-primario" onClick={onReportar}>
+        <button className="km-btn km-btn-emergencia" onClick={onReportar}>
           <svg className="km-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
@@ -191,6 +191,17 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
 
   return (
     <aside className={`km-panel ${abierto ? 'km-panel-open' : 'km-panel-closed'}`}>
+      <button type="button" className="km-sheet-handle" onClick={onToggle} aria-expanded={abierto}>
+        <span className="km-sheet-barra" aria-hidden="true" />
+        <span className="km-sheet-titulo">
+          Incidencias cerca
+          <span className="km-badge-azul">{incidencias.length}</span>
+        </span>
+        <svg className="km-sheet-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+          style={{ transform: abierto ? 'rotate(180deg)' : 'none' }}>
+          <polyline points="18 15 12 9 6 15"/>
+        </svg>
+      </button>
       <button className="km-toggle-btn" onClick={onToggle} title={abierto ? 'Colapsar' : 'Expandir'}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
           style={{ transform: abierto ? 'none' : 'rotate(180deg)', transition: 'transform .2s' }}>
@@ -277,7 +288,8 @@ export default function Mapa() {
     ubicacion, radioKm, setRadioKm, buscando, error: errorUbic, localizar,
     quitar: () => { setUbicacion(null); setErrorUbic(null); },
   };
-  const [abierto, setAbierto] = useState(true);
+  // En móvil el panel inicia colapsado para dejar el mapa a la vista.
+  const [abierto, setAbierto] = useState(() => !window.matchMedia('(max-width: 680px)').matches);
 
   return (
     <div className="km-pagina">

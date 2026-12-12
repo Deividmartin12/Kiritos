@@ -34,6 +34,10 @@
 .km-btn:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 .km-btn-primario   { background: #2563EB; box-shadow: 0 2px 6px rgba(37,99,235,.35); }
 .km-btn-primario:hover:not(:disabled) { background: #1d4ed8; }
+.km-btn-emergencia { background: #DC2626; box-shadow: 0 2px 6px rgba(220,38,38,.40); }
+.km-btn-emergencia:hover:not(:disabled) { background: #b91c1c; }
+.km-btn-emergencia:focus-visible { outline-color: #fff; }
+.km-sheet-handle { display: none; }
 .km-btn-secundario { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.28); }
 .km-btn-secundario:hover { background: rgba(255,255,255,.18); }
 .km-txt-corto { display: none; }
@@ -203,23 +207,63 @@
   padding: 6px 8px; margin-top: 6px;
 }
 
-/* ── Responsive ─────────────────────────────────────── */
+/* ── Responsive (móvil) ─────────────────────────────── */
 @media (max-width: 680px) {
-  .km-cuerpo     { flex-direction: column; }
-  .km-panel      { width: 100% !important; max-height: 44vh; border-right: none; border-bottom: 1px solid #e2e8f0; }
-  .km-toggle-btn { display: none; }
-  .km-mapa-area  { flex: 1 1 auto; min-height: 0; }
-  .km-header     { padding: 9px 14px; }
+  .km-header { padding: 8px 12px; }
   .km-header-acciones { gap: 8px; }
-  .km-btn { padding: 0 10px; }
+  .km-header-id { gap: 8px; min-width: 0; }
+  .km-logo { width: 34px; height: 34px; }
+  .km-sub { display: none; }
+  .km-btn { height: 40px; padding: 0 12px; }
   .km-txt-largo { display: none; }
   .km-txt-corto { display: inline; }
-  .km-sub { display: none; }
-}
+  /* "Municipalidad" pasa a solo ícono para dar espacio al botón de emergencia */
+  .km-btn-secundario { width: 40px; padding: 0; }
+  .km-btn-secundario .km-txt-corto { display: none; }
+  .km-btn-secundario .km-ico { width: 18px; height: 18px; }
 
-/* Móviles angostos: el encabezado debe caber sin recortarse */
-@media (max-width: 480px) { .km-header-id > div:last-child { display: none; } }
-@media (max-width: 360px) { .km-btn .km-ico { display: none; } .km-btn { padding: 0 9px; } }
+  /* El mapa ocupa todo el cuerpo; el panel es una hoja inferior */
+  .km-cuerpo { position: relative; display: block; }
+  .km-mapa-area { position: absolute; inset: 0; }
+  .km-mapa-area .maplibregl-ctrl-bottom-left,
+  .km-mapa-area .maplibregl-ctrl-bottom-right { margin-bottom: 56px; }
+  .km-toggle-btn { display: none; }
+
+  .km-panel {
+    position: absolute; left: 0; right: 0; bottom: 0; width: 100% !important;
+    border: none; border-radius: 16px 16px 0 0;
+    box-shadow: 0 -6px 24px rgba(20,43,74,.22);
+    transition: height .22s ease;
+  }
+  .km-panel-open   { height: 62dvh; }
+  .km-panel-closed { height: 56px; }
+  .km-sheet-handle {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    position: relative; flex-shrink: 0; width: 100%; height: 56px; padding: 12px 16px 0;
+    background: #fff; border: none; border-bottom: 1px solid #f1f5f9;
+    font: inherit; color: #1E293B; cursor: pointer;
+  }
+  .km-sheet-barra {
+    position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+    width: 36px; height: 4px; border-radius: 4px; background: #cbd5e1;
+  }
+  .km-sheet-titulo { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; }
+  .km-sheet-chevron { color: #64748b; transition: transform .2s; }
+  .km-panel-body-hidden { display: none; }
+
+  .km-seccion { padding: 12px 16px; }
+  .km-lista-seccion { flex: none; overflow: visible; }
+  .km-lista { overflow: visible; padding-bottom: 12px; }
+  .km-chip { padding: 7px 12px; font-size: 13px; }
+  .km-toggle { padding: 4px 0; font-size: 13px; }
+  .km-select { padding: 10px; font-size: 14px; }
+  .km-btn-icon { width: 34px; height: 34px; }
+  .km-tarjeta { padding: 11px 12px; }
+  .km-tarjeta-desc { font-size: 13px; }
+  .mapa-aviso-marcado { width: calc(100% - 24px); justify-content: space-between; border-radius: 14px; }
+}
+/* Móviles muy angostos */
+@media (max-width: 360px) { .km-nombre { display: none; } .km-btn-emergencia .km-ico { display: none; } }
 
 /* Radio de "riesgos cerca de mí" */
 .km-select { width: 100%; padding: 7px 10px; border: 1.5px solid #e2e8f0; border-radius: 8px; font-size: 12.5px; font-family: inherit; color: #475569; background: #fff; }

@@ -64,6 +64,33 @@ for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
             )
         )
 
+from dev_simulados import LugaresSimulados
+
+_lugares = LugaresSimulados()
+app.dependency_overrides[dependencias.cliente_lugares] = lambda: _lugares
+
+
+class _FotosLocales:
+    """El S3 de moto vive dentro de este proceso y el navegador no puede pedirle nada: en local la
+    foto viaja dentro de la respuesta (URL `data:`). En AWS es una URL prefirmada de S3."""
+
+    def url(self, clave: str | None) -> str | None:
+        import base64
+
+        from functions.api_rest.fotos import FirmadorFotos
+
+        bucket = os.environ.get("BUCKET_FOTOS")  # Lo fija dev_chat; uvicorn solo no tiene fotos
+        if not bucket or FirmadorFotos(bucket).url(clave) is None:
+            return None
+        try:
+            objeto = boto3.client("s3", region_name="us-east-2").get_object(Bucket=bucket, Key=clave)
+        except Exception:  # noqa: BLE001 - foto ausente en el S3 simulado
+            return None
+        datos = base64.b64encode(objeto["Body"].read()).decode()
+        return f"data:{objeto.get('ContentType', 'image/jpeg')};base64,{datos}"
+
+
+app.dependency_overrides[dependencias.firmador_fotos] = _FotosLocales
 app.dependency_overrides[dependencias.repo_incidencias] = lambda: _incidencias
 app.dependency_overrides[dependencias.repo_reportes] = lambda: _reportes
 app.dependency_overrides[dependencias.usuario_actual] = lambda: Usuario(
