@@ -3,7 +3,7 @@
 Todo el texto que ve la persona sale de aqui, nunca del modelo. Las plantillas no repiten lo que
 escribio la persona: asi un texto malicioso no puede hacer que el bot diga algo arbitrario.
 """
-from common.models import Conversacion, EstadoIncidencia
+from common.models import Clasificacion, Conversacion, EstadoIncidencia
 from functions.chat_ws.conversacion import hay_conflicto_sin_resolver
 from functions.chat_ws.mensajes import (
     Bot,
@@ -159,23 +159,33 @@ def resumen(c: Conversacion) -> Resumen:
         else "• Se registrará como un reporte nuevo",
     ]
     if not c.foto_key:
-        lineas.append("Sin foto, el personal revisará tu reporte antes de validarlo.")
+        lineas.append("Sin foto, el personal revisará tu reporte antes de derivarlo.")
     return Resumen(
         texto="\n".join(lineas),
         opciones=[Opcion(valor="confirmar", etiqueta="Confirmar y enviar")],
     )
 
 
-def guardado(incidencia_id: str, estado: EstadoIncidencia, unida: bool) -> Guardado:
+def guardado(
+    incidencia_id: str, estado: EstadoIncidencia, unida: bool, clasificacion: Clasificacion
+) -> Guardado:
     texto = (
         "Listo, sumé tu reporte a uno que ya existía en la zona."
         if unida
         else "Listo, registré tu reporte."
     )
     texto += " Gracias por avisar."
-    if estado == "pendiente_validacion":
+    if estado == "pendiente":
         texto += " El personal lo revisará pronto."
-    return Guardado(texto=texto, incidencia_id=incidencia_id, estado=estado)
+    else:  # Se sumo a una incidencia ya derivada
+        texto += " Ya fue derivado a la institución que corresponde."
+    return Guardado(
+        texto=texto,
+        incidencia_id=incidencia_id,
+        estado=estado,
+        tipo_incidencia=clasificacion.tipo,
+        severidad=clasificacion.severidad,
+    )
 
 
 def retomando(c: Conversacion) -> Bot:

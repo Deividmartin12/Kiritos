@@ -15,7 +15,7 @@
     "lat": { "type": "number", "minimum": -90, "maximum": 90 },
     "lon": { "type": "number", "minimum": -180, "maximum": 180 },
     "geohash": { "type": "string" },
-    "estado": { "enum": ["pendiente_validacion", "validada", "en_atencion", "resuelta", "descartada"] },
+    "estado": { "enum": ["pendiente", "derivado"] },
     "creada": { "type": "string", "format": "date-time" },
     "ultimo_reporte": { "type": "string", "format": "date-time" }
   },

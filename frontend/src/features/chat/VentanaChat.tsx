@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { config } from '../../config';
 import type { MensajeChat, UbicacionChat } from '../../types';
+import TarjetaContactos from '../contactos/TarjetaContactos';
 import SelectorFoto from './SelectorFoto';
 import SelectorUbicacion from './SelectorUbicacion';
 import { useChat } from './useChat';
@@ -250,6 +251,14 @@ function BurbujaMensaje({
         )}
 
         {msg.clasificacion && <TarjetaClasificacion msg={msg} />}
+        {msg.contactos && (
+          <TarjetaContactos
+            tipo={msg.contactos.tipo}
+            severidad={msg.contactos.severidad}
+            ubicacion={msg.contactos.ubicacion}
+            titulo="¿Necesitas ayuda ahora? Llama a:"
+          />
+        )}
         {esKiritos && esUltima && !deshabilitado && (msg.opciones?.length || msg.pideUbicacion) && (
           <div className="chat-opciones" role="group" aria-label="Respuestas rápidas">
             {msg.pideUbicacion && onUsarGps && (

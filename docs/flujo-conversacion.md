@@ -22,7 +22,7 @@ Principio: la **descripción es obligatoria** y la **foto es opcional**. Nunca p
 
 ## Pasos `confirmacion` y `guardado`
 
-- **Conflicto entre foto y texto:** antes del resumen se pregunta "Según la foto, parece X. ¿Es correcto?". Si la persona dice que sí, se sigue con la clasificación de la foto y el reporte queda `pendiente_validacion` con la marca de conflicto. Si dice que no, se descarta la foto y se clasifica de nuevo solo con el texto. No se puede confirmar mientras el conflicto siga sin resolver.
+- **Conflicto entre foto y texto:** antes del resumen se pregunta "Según la foto, parece X. ¿Es correcto?". Si la persona dice que sí, se sigue con la clasificación de la foto y el reporte queda con la marca de conflicto. Si dice que no, se descarta la foto y se clasifica de nuevo solo con el texto. No se puede confirmar mientras el conflicto siga sin resolver.
 - **Resumen:** muestra el tipo, la gravedad, de dónde sale la ubicación, si hay foto y si se sumará a un reporte existente. Son textos fijos: no repite lo que escribió la persona ni el resumen del modelo. Se confirma con el botón o escribiendo ("confirmar", "listo", "sí").
 - **Guardado:** al confirmar, la conversación pasa a `guardado` con un `reporte_id` (escritura condicional: si llegan dos confirmaciones a la vez, solo una gana). Después se escribe el reporte y la incidencia en una transacción y se borra la conversación. Si se cae a mitad, el siguiente mensaje de la persona completa el guardado sin duplicar nada.
 - **Incidencia cerrada mientras se confirma:** si la persona dijo "es la misma" pero esa incidencia ya no está abierta, el reporte abre una incidencia nueva.
@@ -37,14 +37,11 @@ Principio: la **descripción es obligatoria** y la **foto es opcional**. Nunca p
 
 ## Estado inicial de la incidencia
 
-| Situación | Estado |
-|---|---|
-| Con foto, sin conflicto, confianza alta | `validada` (o `pendiente_validacion` si el reporte es de invitado y la severidad es alta; ver nota) |
-| Sin foto | `pendiente_validacion` |
-| Con `conflicto` | `pendiente_validacion` |
-| Severidad alta sin evidencia | Se muestra al personal con la marca "sin evidencia". No se descarta |
+Hay dos estados: `pendiente` (la municipalidad aún no la atiende) y `derivado` (la envió a la institución que corresponde: Bomberos, Defensa Civil, serenazgo, etc.).
 
-Nota: la regla exacta para invitados con severidad alta está por decidir con la municipalidad.
+Toda incidencia nueva empieza `pendiente`, sin importar la foto, la confianza del modelo o quién reporta: derivarla lo decide siempre el personal. Un reporte que se suma a una incidencia no cambia su estado. Las dos siguen abiertas: los reportes nuevos de la zona se suman a ellas y aparecen en el mapa público.
+
+Una incidencia de severidad alta sin foto se muestra al personal con la marca "sin evidencia".
 
 El estado de la conversación se guarda en la tabla `Conversaciones` (con TTL), asociado a la identidad de Cognito y no a la conexión WebSocket.
 

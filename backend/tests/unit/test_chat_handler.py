@@ -1218,7 +1218,7 @@ def crear_incidencia(
     metros=50,
     tipo="atoro",
     reportes=3,
-    estado="validada",
+    estado="derivado",
     hace=timedelta(hours=1),
 ):
     from common import geohash
@@ -1378,8 +1378,6 @@ def test_con_varias_cercanas_se_pregunta_por_la_mas_proxima(deps, sala, repo, in
     "caso",
     [
         {"tipo": "inundacion"},  # Otro tipo
-        {"estado": "resuelta"},
-        {"estado": "descartada"},
         {"metros": 250},  # Fuera del radio de 100 m
         {"hace": timedelta(hours=5)},  # Fuera de la ventana de 4 h
     ],
@@ -1393,7 +1391,7 @@ def test_no_se_propone_lo_que_no_corresponde(deps, sala, repo, incidencias, caso
 def test_se_proponen_las_incidencias_abiertas_en_cualquier_estado_abierto(
     deps, sala, repo, incidencias
 ):
-    crear_incidencia(incidencias, "i1", estado="pendiente_validacion")
+    crear_incidencia(incidencias, "i1", estado="pendiente")
     llegar_a_cercanos(deps, sala)
     assert guardada(repo).incidencia_cercana_id == "i1"
 
@@ -1577,7 +1575,7 @@ def test_el_resumen_muestra_los_datos_sin_repetir_lo_que_escribio_la_persona(
     assert "Gravedad: media" in resumen.texto
     assert "Foto: no" in resumen.texto
     assert "Se registrará como un reporte nuevo" in resumen.texto
-    assert "revisará tu reporte antes de validarlo" in resumen.texto  # Sin foto
+    assert "revisará tu reporte antes de derivarlo" in resumen.texto  # Sin foto
     assert "rejilla" not in resumen.texto.lower()  # Ni la descripcion ni el resumen del modelo
 
 
@@ -1603,14 +1601,14 @@ def test_confirmar_guarda_el_reporte_y_la_incidencia_y_cierra_la_conversacion(
 
     [guardado] = sala.mensajes
     assert guardado.tipo == "guardado"
-    assert guardado.estado == "pendiente_validacion"  # Sin foto
+    assert guardado.estado == "pendiente"  # Sin foto
     assert "Listo, registré tu reporte" in guardado.texto
     assert "personal lo revisará" in guardado.texto
 
     inc = incidencias.obtener(guardado.incidencia_id).incidencia
     assert (inc.tipo, inc.estado, inc.num_reportes, inc.num_personas) == (
         "atoro",
-        "pendiente_validacion",
+        "pendiente",
         1,
         1,
     )
@@ -1653,14 +1651,14 @@ class BedrockModeloOtra:
         return {"output": {"message": {"content": [{"text": json.dumps(salida)}]}}}
 
 
-def test_con_foto_y_confianza_alta_la_incidencia_nace_validada(
+def test_con_foto_y_confianza_alta_la_incidencia_igual_nace_pendiente(
     deps, sala, repo, incidencias, reportes
 ):
     llegar_al_resumen(deps, sala, con_foto=True)  # CLASIF: confianza 0.8, sin conflicto
     procesar(accion("confirmar"), deps)
     [guardado] = sala.mensajes
-    assert guardado.estado == "validada"
-    assert "revisará" not in guardado.texto
+    assert guardado.estado == "pendiente"  # Derivar lo decide el personal
+    assert "revisará" in guardado.texto
     [reporte] = reportes_guardados(reportes, guardado.incidencia_id)
     assert reporte.foto_key == CLAVE_FOTO
 
@@ -1669,7 +1667,7 @@ def test_con_foto_pero_confianza_baja_queda_pendiente(deps, sala, clasificador):
     clasificador.resultado = CLASIF.model_copy(update={"confianza": 0.5})
     llegar_al_resumen(deps, sala, con_foto=True)
     procesar(accion("confirmar"), deps)
-    assert sala.mensajes[-1].estado == "pendiente_validacion"
+    assert sala.mensajes[-1].estado == "pendiente"
 
 
 def test_sumarse_a_una_incidencia_existente(deps, sala, repo, incidencias, reportes):
@@ -1684,7 +1682,8 @@ def test_sumarse_a_una_incidencia_existente(deps, sala, repo, incidencias, repor
     assert "sumé tu reporte a uno que ya existía" in guardado.texto
     inc = incidencias.obtener("i1").incidencia
     assert inc.num_reportes == 3
-    assert inc.estado == "validada"  # Sumar no cambia el estado de la incidencia
+    assert inc.estado == "derivado"  # Sumar no cambia el estado de la incidencia
+    assert "derivado a la institución" in guardado.texto
     assert any(r.identidad == "id-1" for r in reportes_guardados(reportes, "i1"))
 
 
@@ -1734,7 +1733,7 @@ def test_dos_confirmaciones_simultaneas_guardan_un_solo_reporte(
     guardados = cuerpos_de(sala, "guardado")
     assert len(guardados) == 1  # Solo la que gano responde con el resultado
     assert len(reportes_guardados(reportes, guardados[0].incidencia_id)) == 1
-    assert len(incidencias.listar_por_estado("pendiente_validacion")) == 1
+    assert len(incidencias.listar_por_estado("pendiente")) == 1
 
 
 def test_si_se_cae_el_guardado_se_completa_con_el_siguiente_mensaje(
@@ -1811,7 +1810,7 @@ def test_el_texto_de_la_persona_no_cambia_el_estado_inicial(deps, sala):
     procesar(accion("omitir"), deps)
     sala.enviados.clear()
     procesar(accion("confirmar"), deps)
-    assert sala.mensajes[-1].estado == "pendiente_validacion"  # Sin foto: lo decide el codigo
+    assert sala.mensajes[-1].estado == "pendiente"  # Sin foto: lo decide el codigo
 
 
 # --- Conflicto entre la foto y el texto -------------------------------------------------
@@ -1873,7 +1872,7 @@ def test_si_la_foto_es_correcta_se_sigue_y_el_reporte_queda_pendiente_con_la_mar
     sala.enviados.clear()
     procesar(accion("confirmar"), deps)
     guardado = sala.mensajes[-1]
-    assert guardado.estado == "pendiente_validacion"  # Con conflicto: siempre lo valida el personal
+    assert guardado.estado == "pendiente"  # Con conflicto: siempre lo valida el personal
     [reporte] = reportes_guardados(reportes, guardado.incidencia_id)
     assert reporte.clasificacion.conflicto is True  # El personal lo ve
     assert reporte.foto_key == CLAVE_FOTO
@@ -2295,7 +2294,7 @@ def test_cae_bedrock_y_el_reporte_sigue_adelante(deps, sala, repo, en_foto):
     assert (c.paso, c.clasificacion.tipo, c.clasificacion.confianza) == ("confirmacion", "otro", 0.0)
     sala.enviados.clear()
     procesar(accion("confirmar"), deps)
-    assert sala.mensajes[-1].estado == "pendiente_validacion"  # Queda para revision humana
+    assert sala.mensajes[-1].estado == "pendiente"  # Queda para revision humana
 
 
 def test_cae_la_busqueda_de_incidencias_y_el_reporte_sigue(

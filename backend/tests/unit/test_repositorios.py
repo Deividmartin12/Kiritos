@@ -132,12 +132,13 @@ def test_buscar_candidatas_filtra_estado_tiempo_tipo_y_lejania(incidencias):
     _crear(incidencias, "otro_tipo", tipo="atoro")
     _crear(incidencias, "vieja", fecha=AHORA - timedelta(hours=10))
     _crear(incidencias, "lejos", lat=norte(5000))
-    cerrada = _crear(incidencias, "cerrada")
-    incidencias.actualizar(cerrada.model_copy(update={"estado": "resuelta"}), 1)
+    derivada = _crear(incidencias, "derivada", lat=norte(20))
+    incidencias.actualizar(derivada.model_copy(update={"estado": "derivado"}), 1)
 
     claves = claves_de_busqueda(LAT, LON, P)
     encontradas = incidencias.buscar_candidatas(claves, AHORA - P.ventana, tipo="inundacion")
-    assert {r.incidencia.id for r in encontradas} == {"ok"}
+    # Una derivada sigue abierta: tambien es candidata.
+    assert {r.incidencia.id for r in encontradas} == {"ok", "derivada"}
 
 
 def test_buscar_candidatas_no_repite_incidencias(incidencias):
@@ -149,7 +150,7 @@ def test_buscar_candidatas_no_repite_incidencias(incidencias):
 def test_listar_por_estado_ordena_de_mas_reciente_a_mas_antigua(incidencias):
     _crear(incidencias, "vieja", fecha=AHORA - timedelta(hours=2))
     _crear(incidencias, "nueva", fecha=AHORA)
-    ids = [r.incidencia.id for r in incidencias.listar_por_estado("validada")]
+    ids = [r.incidencia.id for r in incidencias.listar_por_estado("pendiente")]
     assert ids == ["nueva", "vieja"]
 
 

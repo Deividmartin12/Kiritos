@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
-from common.models import EstadoIncidencia, Paso
+from common.models import EstadoIncidencia, Paso, Severidad, Tipo
 
 # Limites. 1000 coincide con la descripcion del reporte (common/models.py).
 MAX_TEXTO = 1000
@@ -121,6 +121,9 @@ class Guardado(_Mensaje):
     texto: str
     incidencia_id: str
     estado: EstadoIncidencia
+    # Clasificacion del reporte: el cliente la usa para sugerir los numeros de emergencia.
+    tipo_incidencia: Tipo
+    severidad: Severidad
 
 
 class ErrorServidor(_Mensaje):

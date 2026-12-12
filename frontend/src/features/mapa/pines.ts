@@ -7,7 +7,7 @@
  *  ZONA   → círculo translúcido cuando num_personas >= 2
  *           radio crece con la cantidad; destaca áreas a atender primero
  */
-import type { TipoIncidencia, PrioridadNivel } from '../../types';
+import type { EstadoIncidencia, TipoIncidencia, PrioridadNivel } from '../../types';
 
 // ─── Paleta ───────────────────────────────────────────────────────────────────
 
@@ -58,20 +58,14 @@ export const ETIQUETA_PRIORIDAD: Record<PrioridadNivel, string> = {
   baja:  'Prioridad baja',
 };
 
-export const ETIQUETA_ESTADO: Record<string, string> = {
-  pendiente_validacion: 'Pendiente',
-  validada:             'Validada',
-  en_atencion:          'En atención',
-  resuelta:             'Resuelta',
-  descartada:           'Descartada',
+export const ETIQUETA_ESTADO: Record<EstadoIncidencia, string> = {
+  pendiente: 'Pendiente',
+  derivado:  'Derivado',
 };
 
-export const COLOR_ESTADO: Record<string, string> = {
-  pendiente_validacion: '#f97316',
-  validada:             '#16a34a',
-  en_atencion:          '#2563EB',
-  resuelta:             '#6b7280',
-  descartada:           '#9ca3af',
+export const COLOR_ESTADO: Record<EstadoIncidencia, string> = {
+  pendiente: '#f97316',
+  derivado:  '#2563EB',
 };
 
 // ─── SVG de pines ─────────────────────────────────────────────────────────────

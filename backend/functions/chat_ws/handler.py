@@ -378,7 +378,9 @@ def _finalizar(deps: Dependencias, identidad: str, c: Conversacion) -> Guardado:
         params=deps.parametros,
     )
     deps.conversaciones.eliminar(identidad)  # La proxima vez empieza un reporte nuevo
-    return respuestas.guardado(resultado.incidencia_id, resultado.estado, resultado.unida)
+    return respuestas.guardado(
+        resultado.incidencia_id, resultado.estado, resultado.unida, c.clasificacion
+    )
 
 
 def _clasificar(deps: Dependencias, identidad: str, c: Conversacion) -> Clasificacion:

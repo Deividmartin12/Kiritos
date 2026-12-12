@@ -236,7 +236,7 @@ def test_una_conversacion_completa_por_websocket(servicios, dynamodb):
     assert (pide_foto["paso"], pide_foto["opciones"][0]["valor"]) == ("foto", "omitir")
     assert revisando["paso"] == "clasificando"
     assert resumen["tipo"] == "resumen" and "una inundación" in resumen["texto"]
-    assert guardado["tipo"] == "guardado" and guardado["estado"] == "pendiente_validacion"
+    assert guardado["tipo"] == "guardado" and guardado["estado"] == "pendiente"
     # El reporte quedo guardado a nombre de la identidad de la conexion
     reportes = servicios["dynamodb"].Table("Reportes").scan()["Items"]
     assert [r["identidad"] for r in reportes] == ["ana"]

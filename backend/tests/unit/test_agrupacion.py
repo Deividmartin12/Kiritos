@@ -10,7 +10,6 @@ from common.agrupacion import (
     claves_de_busqueda,
     crear_incidencia,
     elegir_incidencia,
-    estado_inicial,
 )
 from common.models import Clasificacion
 
@@ -49,9 +48,9 @@ def datos(
 
 
 # ---------- crear ----------
-def test_crear_incidencia_con_foto_y_cuenta_queda_validada():
+def test_crear_incidencia_empieza_pendiente():
     inc = crear_incidencia(datos(), P, incidencia_id="i1")
-    assert inc.id == "i1" and inc.estado == "validada"
+    assert inc.id == "i1" and inc.estado == "pendiente"
     assert (inc.num_reportes, inc.num_personas) == (1, 1)
     assert inc.prioridad == "media" and inc.geohash
 
@@ -59,18 +58,16 @@ def test_crear_incidencia_con_foto_y_cuenta_queda_validada():
 @pytest.mark.parametrize(
     "kwargs",
     [
+        {},  # Con foto, cuenta y confianza alta: igual queda pendiente
         {"foto": False},
         {"conflicto": True},
         {"confianza": 0.5},
         {"identidad": "invitado", "severidad": "alta"},
     ],
 )
-def test_estados_que_quedan_pendientes(kwargs):
-    assert estado_inicial(datos(**kwargs), P) == "pendiente_validacion"
-
-
-def test_invitado_con_severidad_media_y_foto_si_se_valida():
-    assert estado_inicial(datos(identidad="invitado", severidad="media"), P) == "validada"
+def test_toda_incidencia_nueva_queda_pendiente(kwargs):
+    """Derivar lo decide el personal: nunca se deriva sola."""
+    assert crear_incidencia(datos(**kwargs), P, incidencia_id="i1").estado == "pendiente"
 
 
 # ---------- elegir ----------
@@ -99,9 +96,10 @@ def test_no_elige_fuera_de_la_ventana_de_tiempo():
     assert elegir_incidencia(nuevo, [candidata()], P) is None
 
 
-@pytest.mark.parametrize("estado", ["resuelta", "descartada"])
-def test_no_elige_incidencias_cerradas(estado):
-    assert elegir_incidencia(datos(), [candidata(estado=estado)], P) is None
+@pytest.mark.parametrize("estado", ["pendiente", "derivado"])
+def test_elige_incidencias_pendientes_y_derivadas(estado):
+    """Una derivada sigue abierta: el riesgo persiste y los reportes nuevos se le suman."""
+    assert elegir_incidencia(datos(), [candidata(estado=estado)], P).id == "i1"
 
 
 def test_elige_la_mas_cercana():
@@ -149,8 +147,8 @@ def test_la_ubicacion_de_anclaje_no_cambia_y_se_actualiza_ultimo_reporte():
 
 
 def test_aplicar_no_cambia_el_estado():
-    inc = candidata(estado="en_atencion")
-    assert aplicar_reporte(inc, datos(persona="b"), {"a"}, P).estado == "en_atencion"
+    inc = candidata(estado="derivado")
+    assert aplicar_reporte(inc, datos(persona="b"), {"a"}, P).estado == "derivado"
 
 
 # ---------- prioridad y busqueda ----------

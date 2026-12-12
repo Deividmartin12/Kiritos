@@ -184,6 +184,7 @@ export interface UseChatEntrada extends UseChatOpciones {
 function useChatSimulado(opciones?: UseChatOpciones): ChatApi {
   const [mensajes, setMensajes] = useState<MensajeChat[]>([BIENVENIDA]);
   const [esperando, setEsperando] = useState(false);
+  const puntoRef = useRef<{ lat: number; lon: number } | null>(null);
   const estadoRef = useRef<EstadoConversacion>({
     paso: 0,
     lugarMencionado: false,
@@ -229,6 +230,9 @@ function useChatSimulado(opciones?: UseChatOpciones): ChatApi {
         (params.ubicacion ? `Ubicación compartida: ${params.ubicacion.etiqueta ?? `${params.ubicacion.lat}, ${params.ubicacion.lng}`}` : '');
 
       const ubicacionCompartida = !!params.ubicacion;
+      if (params.ubicacion && (params.ubicacion.lat !== 0 || params.ubicacion.lng !== 0)) {
+        puntoRef.current = { lat: params.ubicacion.lat, lon: params.ubicacion.lng };
+      }
       const { texto, clasificacion, nuevoEstado } = simRespuesta(
         textoParaAnalisis,
         estadoRef.current,
@@ -241,6 +245,9 @@ function useChatSimulado(opciones?: UseChatOpciones): ChatApi {
         remitente: 'kiritos',
         texto,
         clasificacion,
+        contactos: clasificacion
+          ? { tipo: clasificacion.tipo, severidad: clasificacion.severidad, ubicacion: puntoRef.current ?? undefined }
+          : undefined,
         timestamp: new Date(),
       };
       agregarMensaje(msgKiritos);

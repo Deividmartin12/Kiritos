@@ -6,6 +6,7 @@ import { useMemo, useState } from 'react';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
 import IconoTipo from '../components/IconoTipo';
 import PanelChat from '../features/chat/PanelChat';
+import TarjetaContactos from '../features/contactos/TarjetaContactos';
 import MenuMunicipalidad from '../components/MenuMunicipalidad';
 import type { UbicacionChat } from '../types';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
@@ -100,11 +101,6 @@ function Filtros({ filtros, setFiltros }: { filtros: ReturnType<typeof useIncide
           </button>
         ))}
       </div>
-      <label className="km-toggle">
-        <input type="checkbox" checked={filtros.soloActivas}
-          onChange={() => setFiltros(p => ({ ...p, soloActivas: !p.soloActivas }))} />
-        <span>Solo activas</span>
-      </label>
     </div>
   );
 }
@@ -121,15 +117,14 @@ function tiempoCorto(iso: string): string {
 }
 
 function TarjetaInc({ inc, sel, onClick, distancia }: { inc: Incidencia; sel: boolean; onClick: () => void; distancia?: number }) {
-  const activa = inc.estado !== 'resuelta' && inc.estado !== 'descartada';
   const color  = COLOR_PRIORIDAD[inc.prioridad];
   return (
-    <button className={`km-tarjeta ${sel ? 'km-tarjeta-sel' : ''} ${!activa ? 'km-tarjeta-off' : ''}`} onClick={onClick}>
+    <button className={`km-tarjeta ${sel ? 'km-tarjeta-sel' : ''}`} onClick={onClick}>
       <div className="km-tarjeta-cabeza">
         <span className="km-tarjeta-icono"><IconoTipo tipo={inc.tipo} size={14} /></span>
-        <span className="km-tarjeta-tipo" style={{ color: activa ? color : '#9ca3af' }}>{ETIQUETA_TIPO[inc.tipo]}</span>
+        <span className="km-tarjeta-tipo" style={{ color }}>{ETIQUETA_TIPO[inc.tipo]}</span>
         <span className="km-tarjeta-badge"
-          style={activa ? { background:`${color}15`, color, border:`1px solid ${color}45` } : {}}>
+          style={{ background:`${color}15`, color, border:`1px solid ${color}45` }}>
           {inc.prioridad.charAt(0).toUpperCase() + inc.prioridad.slice(1)}
         </span>
         <span className="km-tarjeta-t">{distancia !== undefined ? `${textoDistancia(distancia)} · ` : ''}{tiempoCorto(inc.ultimo_reporte)}</span>
@@ -193,8 +188,6 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
     cerca: Cerca; distancias: Map<string, number>;
   }) {
 
-  const activas   = incidencias.filter(i => i.estado !== 'resuelta' && i.estado !== 'descartada');
-  const inactivas = incidencias.filter(i => i.estado === 'resuelta' || i.estado === 'descartada');
 
   return (
     <aside className={`km-panel ${abierto ? 'km-panel-open' : 'km-panel-closed'}`}>
@@ -207,6 +200,16 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
 
       <div className={`km-panel-body ${abierto ? '' : 'km-panel-body-hidden'}`}>
         <CercaDeMi cerca={cerca} total={incidencias.length} />
+        <div className="km-seccion">
+          {/* Con una incidencia elegida, los números para ese tipo y lugar; si no, los generales. */}
+          <TarjetaContactos
+            compacta
+            tipo={sel?.tipo ?? 'otro'}
+            severidad={sel?.severidad}
+            ubicacion={sel ? { lat: sel.lat, lon: sel.lon } : cerca.ubicacion}
+            titulo={sel ? `Números para: ${ETIQUETA_TIPO[sel.tipo]}` : 'Números de emergencia'}
+          />
+        </div>
         <Leyenda />
         <Filtros filtros={filtros} setFiltros={setFiltros} />
 
@@ -228,13 +231,7 @@ function Panel({ incidencias, cargando, error, filtros, setFiltros, recargar, se
           {!cargando && !error && incidencias.length === 0 && <p className="km-empty">Sin incidencias con los filtros actuales.</p>}
 
           <div className="km-lista">
-            {activas.map(i => <TarjetaInc key={i.id} inc={i} distancia={distancias.get(i.id)} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
-            {!filtros.soloActivas && inactivas.length > 0 && (
-              <>
-                <p className="km-sep-label">Resueltas / descartadas</p>
-                {inactivas.map(i => <TarjetaInc key={i.id} inc={i} distancia={distancias.get(i.id)} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
-              </>
-            )}
+            {incidencias.map(i => <TarjetaInc key={i.id} inc={i} distancia={distancias.get(i.id)} sel={sel?.id===i.id} onClick={() => onSel(sel?.id===i.id ? null : i)} />)}
           </div>
         </div>
       </div>

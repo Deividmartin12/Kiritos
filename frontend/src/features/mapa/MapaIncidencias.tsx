@@ -191,7 +191,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
           descripcion:   inc.descripcion ?? '',
           ultimo_reporte: inc.ultimo_reporte,
           imageKey:      claveImagenPin(inc.tipo, inc.prioridad, bucketPersonas(inc.num_personas)),
-          activa:        inc.estado !== 'resuelta' && inc.estado !== 'descartada',
+          activa:        true, // Pendiente y derivado siguen abiertos
           color:         COLOR_PRIORIDAD[inc.prioridad],
         },
       })),
@@ -201,7 +201,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
     const fcZonas: FeatureCollection<Point, PropsZona> = {
       type: 'FeatureCollection',
       features: incidencias
-        .filter((inc) => inc.num_personas >= 2 && inc.estado !== 'resuelta' && inc.estado !== 'descartada')
+        .filter((inc) => inc.num_personas >= 2)
         .map((inc): Feature<Point, PropsZona> => {
           const bucket = bucketPersonas(inc.num_personas);
           return {

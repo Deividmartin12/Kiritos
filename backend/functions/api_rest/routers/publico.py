@@ -19,7 +19,7 @@ def listar_incidencias(
 ) -> list[Incidencia]:
     """Incidencias abiertas, de la mas reciente a la mas antigua.
 
-    `estado` filtra por uno de los estados abiertos. Las resueltas y descartadas no se publican.
+    `estado` filtra por uno de los estados abiertos (hoy, todos: pendiente y derivado).
     """
     if estado is not None and estado not in ESTADOS_ABIERTOS:
         raise HTTPException(status_code=422, detail="Solo se publican incidencias abiertas")

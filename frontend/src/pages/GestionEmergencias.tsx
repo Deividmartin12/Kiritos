@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
-import { ArrowUpDown, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Play, Radio, RefreshCw, Users, WifiOff, X } from 'lucide-react';
+import { ArrowUpDown, Camera, Check, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Radio, RefreshCw, Send, Users, WifiOff, X } from 'lucide-react';
 import { RUTA_DASHBOARD, useAuth } from '../features/auth/contextoAuth';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import { useAvisosPanel } from '../features/incidencias/useAvisosPanel';
@@ -32,11 +32,8 @@ function tiempoRelativo(iso: string): string {
 }
 
 const ESTADOS_POSIBLES: { valor: EstadoIncidencia; label: string }[] = [
-  { valor: 'pendiente_validacion', label: 'Pendiente' },
-  { valor: 'validada',             label: 'Validada'  },
-  { valor: 'en_atencion',          label: 'En atención' },
-  { valor: 'resuelta',             label: 'Resuelta'  },
-  { valor: 'descartada',           label: 'Descartada' },
+  { valor: 'pendiente', label: 'Pendiente' },
+  { valor: 'derivado',  label: 'Derivado'  },
 ];
 
 const PRIORIDADES_POSIBLES: { valor: PrioridadNivel; label: string }[] = [
@@ -235,9 +232,9 @@ type DirOrden = 'asc' | 'desc';
 type CambioRapido = { prioridad?: PrioridadNivel; estado?: EstadoIncidencia };
 
 const PESO_PRIORIDAD: Record<PrioridadNivel, number> = { alta: 3, media: 2, baja: 1 };
-const esActiva = (i: Incidencia) => i.estado !== 'resuelta' && i.estado !== 'descartada';
-const esCritica = (i: Incidencia) => i.prioridad === 'alta' && esActiva(i);
-const sinAtender = (i: Incidencia) => i.estado === 'pendiente_validacion' || i.estado === 'validada';
+const esPendiente = (i: Incidencia) => i.estado === 'pendiente';
+// Crítica: prioridad alta y todavía sin derivar.
+const esCritica = (i: Incidencia) => i.prioridad === 'alta' && esPendiente(i);
 
 function comparar(a: Incidencia, b: Incidencia, col: ColumnaOrden, dir: DirOrden): number {
   const f = dir === 'asc' ? 1 : -1;
@@ -279,13 +276,13 @@ function KpiFila({ activo, onClick, color, etiqueta, valor, total, icono }: {
 
 function PanelResumen({ datos, filPrio, filEst, filTipo, soloCriticas, onPrio, onEstado, onTipo, onCriticas }: PropsResumen) {
   const total = datos.length;
-  const activas = datos.filter(esActiva).length;
+  const pendientes = datos.filter(esPendiente).length;
   const criticas = datos.filter(esCritica).length;
   const cuenta = (fn: (i: Incidencia) => boolean) => datos.filter(fn).length;
   return (
     <aside className="ge-lateral" aria-label="Resumen de incidencias">
       <div className="ge-resumen-total">
-        <div><span className="ge-resumen-n">{activas}</span><span className="ge-resumen-l">activas de {total}</span></div>
+        <div><span className="ge-resumen-n">{pendientes}</span><span className="ge-resumen-l">pendientes de {total}</span></div>
         <button type="button" className={`ge-critica ${soloCriticas ? 'ge-critica-on' : ''}`} onClick={onCriticas} aria-pressed={soloCriticas}>
           <Flame size={14} /> {criticas} críticas
         </button>
@@ -337,7 +334,7 @@ function FilaIncidencia({ inc, ocupada, nueva, onDetalle, onCambio }: {
   const color = COLOR_PRIORIDAD[inc.prioridad];
   const alto = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
-    <tr className={`ge-fila ge-fila-click ${!esActiva(inc) ? 'ge-fila-off' : ''} ${ocupada ? 'ge-fila-ocupada' : ''} ${nueva ? 'ge-fila-nueva' : ''}`}
+    <tr className={`ge-fila ge-fila-click ${ocupada ? 'ge-fila-ocupada' : ''} ${nueva ? 'ge-fila-nueva' : ''}`}
       style={{ ['--prio' as string]: color }} onClick={onDetalle}>
       <td className="ge-td ge-td-tipo">
         <span className="ge-tipo-icono" style={{ color }}><IconoTipo tipo={inc.tipo} size={16} /></span>
@@ -364,14 +361,10 @@ function FilaIncidencia({ inc, ocupada, nueva, onDetalle, onCambio }: {
       <td className="ge-td ge-td-t">{tiempoRelativo(inc.ultimo_reporte)}</td>
       <td className="ge-td" onClick={alto}>
         <span className="ge-acciones">
-          {sinAtender(inc) && (
-            <button className="ge-btn-accion ge-btn-atender" disabled={ocupada} onClick={() => onCambio({ estado: 'en_atencion' })}>
-              <Play size={12} /> Atender
-            </button>
-          )}
-          {inc.estado === 'en_atencion' && (
-            <button className="ge-btn-accion ge-btn-resolver" disabled={ocupada} onClick={() => onCambio({ estado: 'resuelta' })}>
-              <CheckCheck size={13} /> Resolver
+          {esPendiente(inc) && (
+            <button className="ge-btn-accion ge-btn-atender" disabled={ocupada} onClick={() => onCambio({ estado: 'derivado' })}
+              title="Marcar como derivada a la institución que corresponde">
+              <Send size={12} /> Derivar
             </button>
           )}
           <button className="ge-btn-accion" onClick={onDetalle} aria-label="Ver detalle" title="Ver detalle"><Eye size={14} /></button>
@@ -387,7 +380,7 @@ interface ReporteFila { reporte: Reporte; inc: Incidencia }
 function FilaReporte({ reporte, inc, onDetalle }: ReporteFila & { onDetalle: () => void }) {
   const color = COLOR_PRIORIDAD[inc.prioridad];
   return (
-    <tr className={`ge-fila ge-fila-click ${!esActiva(inc) ? 'ge-fila-off' : ''}`} style={{ ['--prio' as string]: color }} onClick={onDetalle}>
+    <tr className="ge-fila ge-fila-click" style={{ ['--prio' as string]: color }} onClick={onDetalle}>
       <td className="ge-td ge-td-tipo">
         <span className="ge-tipo-icono" style={{ color }}><IconoTipo tipo={inc.tipo} size={16} /></span>
         <span style={{ color, fontWeight: 600 }}>{ETIQUETA_TIPO[inc.tipo]}</span>
@@ -449,7 +442,7 @@ export default function GestionEmergencias() {
   const [seleccionada, setSeleccionada] = useState<Incidencia | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [filTipo,  setFilTipo]  = useState<string>('todos');
-  const [filEst,   setFilEst]   = useState<string>('activas');
+  const [filEst,   setFilEst]   = useState<string>('todos');
   const [filPrio,  setFilPrio]  = useState<PrioridadNivel | 'todas'>('todas');
   const [soloCriticas, setSoloCriticas] = useState(false);
   const [soloSinAtender, setSoloSinAtender] = useState(false);
@@ -525,10 +518,10 @@ export default function GestionEmergencias() {
     }
   }
 
-  const hayFiltros = busqueda !== '' || filTipo !== 'todos' || filEst !== 'activas' || filPrio !== 'todas'
+  const hayFiltros = busqueda !== '' || filTipo !== 'todos' || filEst !== 'todos' || filPrio !== 'todas'
     || soloCriticas || soloSinAtender || soloFoto;
   function limpiarFiltros() {
-    setBusqueda(''); setFilTipo('todos'); setFilEst('activas'); setFilPrio('todas');
+    setBusqueda(''); setFilTipo('todos'); setFilEst('todos'); setFilPrio('todas');
     setSoloCriticas(false); setSoloSinAtender(false); setSoloFoto(false);
   }
   function alternarOrden(col: ColumnaOrden) {
@@ -538,10 +531,9 @@ export default function GestionEmergencias() {
   const filtradas = useMemo(() => datos.filter(i => {
     if (filTipo !== 'todos' && i.tipo !== filTipo) return false;
     if (filPrio !== 'todas' && i.prioridad !== filPrio) return false;
-    if (filEst === 'activas' && !esActiva(i)) return false;
-    if (filEst !== 'activas' && filEst !== 'todos' && i.estado !== filEst) return false;
+    if (filEst !== 'todos' && i.estado !== filEst) return false;
     if (soloCriticas && !esCritica(i)) return false;
-    if (soloSinAtender && !sinAtender(i)) return false;
+    if (soloSinAtender && !esPendiente(i)) return false;
     if (soloFoto && !i.con_foto) return false;
     if (busqueda) {
       const q = busqueda.toLowerCase();
@@ -614,7 +606,7 @@ export default function GestionEmergencias() {
       <div className="ge-cuerpo">
         <PanelResumen datos={datos} filPrio={filPrio} filEst={filEst} filTipo={filTipo} soloCriticas={soloCriticas}
           onPrio={p => setFilPrio(f => f === p ? 'todas' : p)}
-          onEstado={e => setFilEst(f => f === e ? 'activas' : e)}
+          onEstado={e => setFilEst(f => f === e ? 'todos' : e)}
           onTipo={t => setFilTipo(f => f === t ? 'todos' : t)}
           onCriticas={() => setSoloCriticas(v => !v)} />
 
@@ -628,7 +620,6 @@ export default function GestionEmergencias() {
               {(['inundacion','atoro','otro'] as TipoIncidencia[]).map(t => <option key={t} value={t}>{ETIQUETA_TIPO[t]}</option>)}
             </select>
             <select className="ge-select-sm" value={filEst} onChange={e => setFilEst(e.target.value)} aria-label="Filtrar por estado">
-              <option value="activas">Solo activas</option>
               <option value="todos">Todos los estados</option>
               {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
             </select>
@@ -658,7 +649,7 @@ export default function GestionEmergencias() {
           {/* Filtros rápidos */}
           <div className="ge-rapidos" role="group" aria-label="Filtros rápidos">
             <button type="button" className={`ge-rapido ${soloCriticas ? 'ge-rapido-on' : ''}`} aria-pressed={soloCriticas} onClick={() => setSoloCriticas(v => !v)}><Flame size={13} /> Críticas</button>
-            <button type="button" className={`ge-rapido ${soloSinAtender ? 'ge-rapido-on' : ''}`} aria-pressed={soloSinAtender} onClick={() => setSoloSinAtender(v => !v)}><Clock size={13} /> Sin atender</button>
+            <button type="button" className={`ge-rapido ${soloSinAtender ? 'ge-rapido-on' : ''}`} aria-pressed={soloSinAtender} onClick={() => setSoloSinAtender(v => !v)}><Clock size={13} /> Sin derivar</button>
             <button type="button" className={`ge-rapido ${soloFoto ? 'ge-rapido-on' : ''}`} aria-pressed={soloFoto} onClick={() => setSoloFoto(v => !v)}><Camera size={13} /> Con foto</button>
             {hayFiltros && <button type="button" className="ge-rapido ge-rapido-limpiar" onClick={limpiarFiltros}><FilterX size={13} /> Limpiar filtros</button>}
           </div>

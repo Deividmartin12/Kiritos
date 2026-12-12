@@ -27,7 +27,11 @@ from common.models import (
 )
 
 _ORDEN: tuple[str, ...] = ("baja", "media", "alta")
-ESTADOS_ABIERTOS: frozenset[str] = frozenset({"pendiente_validacion", "validada", "en_atencion"})
+# Una incidencia derivada sigue abierta: el riesgo persiste hasta que la institucion lo atiende,
+# asi que los reportes nuevos de la zona se suman a ella y sigue en el mapa publico.
+ESTADOS_ABIERTOS: frozenset[str] = frozenset({"pendiente", "derivado"})
+# Toda incidencia nueva empieza pendiente: derivarla lo decide siempre el personal.
+ESTADO_INICIAL: EstadoIncidencia = "pendiente"
 
 
 @dataclass(frozen=True)
@@ -38,7 +42,6 @@ class Parametros:
     radio_m: float = 100.0
     ventana: timedelta = timedelta(hours=4)
     umbral_personas: int = 3
-    confianza_validacion: float = 0.8
 
     def __post_init__(self) -> None:
         if self.radio_m <= 0 or self.umbral_personas < 2 or self.ventana <= timedelta(0):
@@ -91,20 +94,6 @@ def calcular_prioridad(severidad: Severidad, num_personas: int, params: Parametr
     return _ORDEN[indice]  # type: ignore[return-value]
 
 
-def estado_inicial(datos: DatosReporte, params: Parametros) -> EstadoIncidencia:
-    """Conservador: solo se valida sola con foto, sin conflicto y con confianza alta.
-
-    Regla provisional: un invitado con severidad alta queda pendiente (por decidir con la
-    municipalidad, ver docs/flujo-conversacion.md).
-    """
-    c = datos.clasificacion
-    if not datos.con_foto or c.conflicto or c.confianza < params.confianza_validacion:
-        return "pendiente_validacion"
-    if datos.tipo_identidad == "invitado" and c.severidad == "alta":
-        return "pendiente_validacion"
-    return "validada"
-
-
 def elegir_incidencia(
     datos: DatosReporte, candidatas: Iterable[Incidencia], params: Parametros
 ) -> Incidencia | None:
@@ -142,7 +131,7 @@ def crear_incidencia(
         lat=datos.lat,
         lon=datos.lon,
         geohash=geohash.encode(datos.lat, datos.lon, params.precision),
-        estado=estado_inicial(datos, params),
+        estado=ESTADO_INICIAL,
         creada=datos.fecha,
         ultimo_reporte=datos.fecha,
     )
@@ -158,7 +147,7 @@ def aplicar_reporte(
 
     - La ubicacion y el geohash de la incidencia no cambian (punto de anclaje estable).
     - La severidad es la mayor vista; la prioridad nunca baja.
-    - El estado no cambia aqui (validar o descartar queda para el personal).
+    - El estado no cambia aqui (derivar la incidencia lo decide el personal).
     """
     _exigir_zona_horaria(datos.fecha, incidencia.ultimo_reporte)
     personas = set(identidades_previas) | {datos.identidad}

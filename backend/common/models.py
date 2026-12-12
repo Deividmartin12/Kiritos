@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 Tipo = Literal["inundacion", "atoro", "otro"]
 Severidad = Literal["baja", "media", "alta"]
 Prioridad = Literal["baja", "media", "alta"]
-EstadoIncidencia = Literal[
-    "pendiente_validacion", "validada", "en_atencion", "resuelta", "descartada"
-]
+# pendiente: la municipalidad aun no la atiende. derivado: se envio a la institucion que
+# corresponde (Bomberos, Defensa Civil, serenazgo...). Los dos siguen abiertos.
+EstadoIncidencia = Literal["pendiente", "derivado"]
 TipoIdentidad = Literal["invitado", "cuenta"]
 Paso = Literal[
     "inicio", "ubicacion", "foto", "clasificando", "cercanos", "confirmacion", "guardado"

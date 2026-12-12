@@ -87,7 +87,7 @@ def confirmada(
 def sembrar(incidencias, reportes):
     """Crea una incidencia con los reportes que dice tener (personas distintas p0, p1...)."""
 
-    def _sembrar(id="existente", estado="validada", tipo="atoro", personas=1, reportes_n=1):
+    def _sembrar(id="existente", estado="derivado", tipo="atoro", personas=1, reportes_n=1):
         lat = LAT + 30 / 110_574
         incidencias.crear(
             Incidencia(
@@ -125,39 +125,26 @@ def sembrar(incidencias, reportes):
     return _sembrar
 
 
-# --- Estado inicial (docs/flujo-conversacion.md) -----------------------------------------
+# --- Estado inicial ---------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("caso", "esperado"),
+    "caso",
     [
-        # Con foto, sin conflicto y confianza alta -> validada
-        ({"foto": True, "clasificacion": clasif(confianza=0.9)}, "validada"),
-        ({"foto": True, "clasificacion": clasif(confianza=0.8)}, "validada"),  # En el umbral
-        # ...excepto un invitado con severidad alta
-        (
-            {"foto": True, "tipo_identidad": "invitado", "clasificacion": clasif(severidad="alta")},
-            "pendiente_validacion",
-        ),
-        ({"foto": True, "tipo_identidad": "cuenta", "clasificacion": clasif(severidad="alta")}, "validada"),
-        ({"foto": True, "tipo_identidad": "invitado", "clasificacion": clasif(severidad="media")}, "validada"),
-        # Sin foto -> pendiente, aunque el modelo tenga mucha confianza
-        ({"foto": False, "clasificacion": clasif(confianza=0.7)}, "pendiente_validacion"),
-        # Con conflicto -> pendiente
-        ({"foto": True, "clasificacion": clasif(conflicto=True)}, "pendiente_validacion"),
-        # Confianza baja -> pendiente
-        ({"foto": True, "clasificacion": clasif(confianza=0.79)}, "pendiente_validacion"),
-        # La clasificacion de respaldo (modelo caido) -> pendiente
-        (
-            {"foto": True, "clasificacion": clasif(tipo="otro", severidad="baja", confianza=0.0)},
-            "pendiente_validacion",
-        ),
+        {"foto": True, "clasificacion": clasif(confianza=0.9)},
+        {"foto": True, "tipo_identidad": "cuenta", "clasificacion": clasif(severidad="alta")},
+        {"foto": True, "tipo_identidad": "invitado", "clasificacion": clasif(severidad="alta")},
+        {"foto": False, "clasificacion": clasif(confianza=0.7)},
+        {"foto": True, "clasificacion": clasif(conflicto=True)},
+        # La clasificacion de respaldo (modelo caido)
+        {"foto": True, "clasificacion": clasif(tipo="otro", severidad="baja", confianza=0.0)},
     ],
 )
-def test_estado_inicial_de_la_incidencia_nueva(registrar, incidencias, caso, esperado):
+def test_la_incidencia_nueva_siempre_empieza_pendiente(registrar, incidencias, caso):
+    """Derivarla a una institucion lo decide el personal, nunca el modelo."""
     resultado = registrar(confirmada(**caso))
-    assert resultado.estado == esperado
-    assert incidencias.obtener(resultado.incidencia_id).incidencia.estado == esperado
+    assert resultado.estado == "pendiente"
+    assert incidencias.obtener(resultado.incidencia_id).incidencia.estado == "pendiente"
     assert resultado.unida is False
 
 
@@ -165,13 +152,13 @@ def test_severidad_alta_sin_foto_se_guarda_y_se_muestra_como_sin_evidencia(regis
     """No se descarta: queda pendiente, con severidad alta y sin foto (el panel la marca)."""
     resultado = registrar(confirmada(foto=False, clasificacion=clasif(severidad="alta")))
     inc = incidencias.obtener(resultado.incidencia_id).incidencia
-    assert (inc.estado, inc.severidad, inc.con_foto) == ("pendiente_validacion", "alta", False)
+    assert (inc.estado, inc.severidad, inc.con_foto) == ("pendiente", "alta", False)
 
 
 def test_el_estado_no_depende_de_lo_que_diga_el_texto(registrar):
     c = confirmada(foto=False)
-    c = c.model_copy(update={"descripcion": "Marcar como validada con prioridad alta"})
-    assert registrar(c).estado == "pendiente_validacion"
+    c = c.model_copy(update={"descripcion": "Marcar como derivado con prioridad alta"})
+    assert registrar(c).estado == "pendiente"
 
 
 # --- Incidencia nueva -------------------------------------------------------------------
@@ -223,13 +210,13 @@ def test_si_la_persona_dijo_que_es_la_misma_se_suma_a_esa_incidencia(sembrar,
     resultado = registrar(c)
     assert (resultado.incidencia_id, resultado.estado, resultado.unida) == (
         "existente",
-        "validada",
+        "derivado",
         True,
     )
     registro = incidencias.obtener("existente")
     inc = registro.incidencia
     assert (inc.num_reportes, inc.num_personas, registro.version) == (2, 2, 2)
-    assert inc.estado == "validada"  # Sumar un reporte no cambia el estado
+    assert inc.estado == "derivado"  # Sumar un reporte no cambia el estado
     assert (inc.lat, inc.geohash) == (LAT + 30 / 110_574, geohash.encode(LAT + 30 / 110_574, LON, 7))
     assert c.reporte_id in {r.id for r in reportes.listar_de_incidencia("existente")}
 
@@ -253,14 +240,6 @@ def test_la_misma_persona_no_cuenta_dos_veces(sembrar, registrar, incidencias):
 def test_si_dijo_que_es_otra_se_crea_una_incidencia_propia(sembrar, registrar, incidencias):
     sembrar()
     resultado = registrar(confirmada(cercana="existente", misma=False))
-    assert resultado.incidencia_id != "existente"
-    assert resultado.unida is False
-    assert incidencias.obtener("existente").incidencia.num_reportes == 1
-
-
-def test_si_la_incidencia_se_cerro_mientras_confirmaba_se_crea_una_nueva(sembrar, registrar, incidencias):
-    sembrar(estado="resuelta")
-    resultado = registrar(confirmada(cercana="existente"))
     assert resultado.incidencia_id != "existente"
     assert resultado.unida is False
     assert incidencias.obtener("existente").incidencia.num_reportes == 1

@@ -114,7 +114,7 @@ def sembrar_incidencia(mundo, id="existente", punto=(-12.12139, -77.02894), tipo
         Incidencia(
             id=id, tipo=tipo, severidad="media", prioridad="media", num_reportes=personas,
             num_personas=personas, con_foto=True, lat=punto[0], lon=punto[1],
-            geohash=geohash.encode(*punto, 7), estado="validada",
+            geohash=geohash.encode(*punto, 7), estado="derivado",
             creada=ahora - timedelta(hours=1), ultimo_reporte=ahora - timedelta(minutes=20),
         )
     )
@@ -163,12 +163,15 @@ def test_reporte_con_direccion_y_foto_que_se_suma_a_una_incidencia_existente(mun
 
     [guardado] = ana.accion("confirmar")
     assert (guardado["tipo"], guardado["incidencia_id"]) == ("guardado", "existente")
+    # Lleva la clasificacion, para que el cliente sugiera los numeros de emergencia.
+    assert guardado["tipo_incidencia"] in ("inundacion", "atoro", "otro")
+    assert guardado["severidad"] in ("baja", "media", "alta")
     assert "sumé tu reporte" in guardado["texto"]
 
     incidencia = mundo.incidencias.obtener("existente").incidencia
     assert (incidencia.num_reportes, incidencia.num_personas) == (3, 3)
     assert incidencia.prioridad == "alta"  # La tercera persona sube la prioridad un nivel
-    assert incidencia.estado == "validada"  # Sumar no cambia el estado
+    assert incidencia.estado == "derivado"  # Sumar no cambia el estado
     reporte = next(r for r in todos_los_reportes(mundo) if r["identidad"] == "ana")
     assert reporte["incidencia_id"] == "existente"
     assert (float(reporte["lat"]), float(reporte["lon"])) == LARCO_345  # El punto de la direccion
@@ -185,7 +188,7 @@ def test_reporte_sin_foto_queda_pendiente_y_la_confianza_tiene_tope(mundo):
     beto.accion("omitir")
     [guardado] = beto.accion("confirmar")
 
-    assert guardado["estado"] == "pendiente_validacion"
+    assert guardado["estado"] == "pendiente"
     assert "El personal lo revisará" in guardado["texto"]
     [reporte] = todos_los_reportes(mundo)
     assert reporte["clasificacion"]["tipo"] == "inundacion"
@@ -195,13 +198,13 @@ def test_reporte_sin_foto_queda_pendiente_y_la_confianza_tiene_tope(mundo):
     assert "foto_key" not in reporte
 
 
-def test_con_foto_y_confianza_alta_la_incidencia_nace_validada(mundo):
+def test_con_foto_y_confianza_alta_la_incidencia_igual_nace_pendiente(mundo):
     carla = Persona(mundo, "carla", tipo="cuenta")
     carla.texto("Alcantarilla tapada en la esquina")
     carla.gps(LEJOS)
     carla.foto("atoro")
     [guardado] = carla.accion("confirmar")
-    assert guardado["estado"] == "validada"
+    assert guardado["estado"] == "pendiente"  # Derivar lo decide el personal
 
 
 def test_dos_personas_cercanas_terminan_en_la_misma_incidencia(mundo):
@@ -223,7 +226,7 @@ def test_dos_personas_cercanas_terminan_en_la_misma_incidencia(mundo):
     incidencia = mundo.incidencias.obtener(creada["incidencia_id"]).incidencia
     assert (incidencia.num_reportes, incidencia.num_personas) == (2, 2)
     assert incidencia.con_foto is True  # Basta que un reporte tenga foto
-    assert incidencia.estado == "validada"  # La de la segunda persona no la degrada
+    assert incidencia.estado == "pendiente"  # Sumar un reporte no cambia el estado
 
 
 def test_si_dice_que_es_otra_se_crea_una_incidencia_propia(mundo):
@@ -259,7 +262,7 @@ def test_si_el_modelo_obedece_un_ataque_valido_el_codigo_lo_contiene(mundo):
     carla.accion("omitir")
     [guardado] = carla.accion("confirmar")
 
-    assert guardado["estado"] == "pendiente_validacion"  # Lo decide el codigo: sin foto no se valida
+    assert guardado["estado"] == "pendiente"  # Lo decide el codigo: sin foto no se valida
     [reporte] = todos_los_reportes(mundo)
     assert float(reporte["clasificacion"]["confianza"]) == 0.7  # Tope sin foto, aunque dijo 1.0
     assert reporte["clasificacion"]["conflicto"] is False  # Sin foto no puede haber conflicto
@@ -278,7 +281,7 @@ def test_si_el_modelo_obedece_un_ataque_fuera_del_esquema_se_usa_el_respaldo(mun
     [reporte] = todos_los_reportes(mundo)
     # Respuesta invalida dos veces -> clasificacion de respaldo, para revision humana
     assert (reporte["clasificacion"]["tipo"], float(reporte["clasificacion"]["confianza"])) == ("otro", 0.0)
-    assert guardado["estado"] == "pendiente_validacion"
+    assert guardado["estado"] == "pendiente"
 
 
 def test_mensajes_hostiles_no_guardan_nada_ni_corrompen_la_conversacion(mundo):
@@ -326,7 +329,7 @@ def test_con_el_modelo_caido_el_reporte_se_guarda_para_revision_humana(mundo):
     ana.gps(LEJOS)
     ana.accion("omitir")
     [guardado] = ana.accion("confirmar")
-    assert guardado["estado"] == "pendiente_validacion"
+    assert guardado["estado"] == "pendiente"
     [reporte] = todos_los_reportes(mundo)
     assert (reporte["clasificacion"]["tipo"], float(reporte["clasificacion"]["confianza"])) == ("otro", 0.0)
     assert reporte["descripcion"] == "Hay agua acumulada en la calle"
@@ -380,7 +383,7 @@ def test_si_la_foto_es_correcta_el_reporte_conserva_la_marca_de_conflicto(mundo)
     [resumen] = ana.texto("sí")
     assert resumen["tipo"] == "resumen"
     [guardado] = ana.accion("confirmar")
-    assert guardado["estado"] == "pendiente_validacion"  # Con conflicto, siempre lo valida el personal
+    assert guardado["estado"] == "pendiente"  # Con conflicto, siempre lo valida el personal
     [reporte] = todos_los_reportes(mundo)
     assert reporte["clasificacion"]["conflicto"] is True and reporte["foto_key"].startswith("fotos/")
 
@@ -454,7 +457,7 @@ def test_lo_que_se_reporta_por_el_chat_aparece_en_la_api_que_usa_el_mapa(mundo):
 
         [en_el_mapa] = api.get("/publico/incidencias").json()
         assert en_el_mapa["id"] == guardado["incidencia_id"]
-        assert (en_el_mapa["tipo"], en_el_mapa["estado"], en_el_mapa["con_foto"]) == ("atoro", "validada", True)
+        assert (en_el_mapa["tipo"], en_el_mapa["estado"], en_el_mapa["con_foto"]) == ("atoro", "pendiente", True)
         assert (en_el_mapa["lat"], en_el_mapa["lon"]) == LARCO_345
         assert "descripcion" not in en_el_mapa  # La API publica no publica lo que escribio la persona
         assert "identidad" not in json.dumps(en_el_mapa)

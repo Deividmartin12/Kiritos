@@ -157,26 +157,23 @@ export default function Dashboard() {
   const [filTipo,  setFilTipo]  = useState('todos');
   const [filPrio,  setFilPrio]  = useState('todos');
   const [filEst,   setFilEst]   = useState('todos');
-  const [filSoloA, setFilSoloA] = useState(false);
 
   const datos = useMemo(() => {
     return todas.filter(i => {
       if (filTipo !== 'todos' && i.tipo !== filTipo) return false;
       if (filPrio !== 'todos' && i.prioridad !== filPrio) return false;
       if (filEst  !== 'todos' && i.estado !== filEst) return false;
-      if (filSoloA && (i.estado === 'resuelta' || i.estado === 'descartada')) return false;
       return true;
     });
-  }, [todas, filTipo, filPrio, filEst, filSoloA]);
+  }, [todas, filTipo, filPrio, filEst]);
 
   // KPIs
   const total     = datos.length;
   const alta      = datos.filter(i => i.prioridad === 'alta').length;
   const media     = datos.filter(i => i.prioridad === 'media').length;
   const baja      = datos.filter(i => i.prioridad === 'baja').length;
-  const enAten    = datos.filter(i => i.estado === 'en_atencion').length;
-  const pendientes = datos.filter(i => i.estado === 'pendiente_validacion').length;
-  const resueltas = datos.filter(i => i.estado === 'resuelta').length;
+  const pendientes = datos.filter(i => i.estado === 'pendiente').length;
+  const derivadas  = datos.filter(i => i.estado === 'derivado').length;
   const conFoto   = datos.filter(i => i.con_foto).length;
   const totalPers = datos.reduce((s, i) => s + i.num_personas, 0);
 
@@ -186,9 +183,8 @@ export default function Dashboard() {
     { label: 'Baja',  valor: baja,  color: COLOR_PRIORIDAD.baja  },
   ];
   const datosEstado = [
-    { label: 'Pend.',    valor: pendientes, color: COLOR_ESTADO.pendiente_validacion },
-    { label: 'En atenc.',valor: enAten,     color: COLOR_ESTADO.en_atencion },
-    { label: 'Resuelta', valor: resueltas,  color: COLOR_ESTADO.resuelta },
+    { label: 'Pendiente', valor: pendientes, color: COLOR_ESTADO.pendiente },
+    { label: 'Derivado',  valor: derivadas,  color: COLOR_ESTADO.derivado },
   ];
   const datosTipo = [
     { label: 'Inund.',    valor: datos.filter(i=>i.tipo==='inundacion').length, color: '#3b82f6' },
@@ -239,10 +235,6 @@ export default function Dashboard() {
           <option value="todos">Todos los estados</option>
           {Object.entries(ETIQUETA_ESTADO).map(([v,l])=><option key={v} value={v}>{l}</option>)}
         </select>
-        <label className="db-toggle">
-          <input type="checkbox" checked={filSoloA} onChange={()=>setFilSoloA(p=>!p)}/>
-          Solo activas
-        </label>
         <span className="db-fil-resultado">{total} incidencia{total!==1?'s':''}</span>
       </div>
 
@@ -254,9 +246,8 @@ export default function Dashboard() {
           <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_PRIORIDAD.alta}` }}><span className="db-kpi-n" style={{ color:COLOR_PRIORIDAD.alta }}>{alta}</span><span className="db-kpi-l">Alta prioridad</span></div>
           <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_PRIORIDAD.media}` }}><span className="db-kpi-n" style={{ color:COLOR_PRIORIDAD.media }}>{media}</span><span className="db-kpi-l">Media prioridad</span></div>
           <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_PRIORIDAD.baja}` }}><span className="db-kpi-n" style={{ color:COLOR_PRIORIDAD.baja }}>{baja}</span><span className="db-kpi-l">Baja prioridad</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid #2563EB` }}><span className="db-kpi-n" style={{ color:'#2563EB' }}>{enAten}</span><span className="db-kpi-l">En atención</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid #f97316` }}><span className="db-kpi-n" style={{ color:'#f97316' }}>{pendientes}</span><span className="db-kpi-l">Pendientes</span></div>
-          <div className="db-kpi" style={{ borderTop:`3px solid #16a34a` }}><span className="db-kpi-n" style={{ color:'#16a34a' }}>{resueltas}</span><span className="db-kpi-l">Resueltas</span></div>
+          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_ESTADO.pendiente}` }}><span className="db-kpi-n" style={{ color:COLOR_ESTADO.pendiente }}>{pendientes}</span><span className="db-kpi-l">Pendientes</span></div>
+          <div className="db-kpi" style={{ borderTop:`3px solid ${COLOR_ESTADO.derivado}` }}><span className="db-kpi-n" style={{ color:COLOR_ESTADO.derivado }}>{derivadas}</span><span className="db-kpi-l">Derivadas</span></div>
           <div className="db-kpi"><span className="db-kpi-n">{totalPers}</span><span className="db-kpi-l">Personas afectadas</span></div>
           <div className="db-kpi"><span className="db-kpi-n">{conFoto}</span><span className="db-kpi-l">Con fotografía</span></div>
         </div>

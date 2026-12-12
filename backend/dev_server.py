@@ -39,11 +39,11 @@ _reportes = RepositorioReportes(_db.Table("Reportes"))
 _ahora = datetime.now(UTC)
 _EJEMPLOS = [
     # id, tipo, severidad, estado, lat, lon, personas, minutos desde el ultimo reporte
-    ("inc-001", "inundacion", "alta", "en_atencion", -12.0431, -77.0282, 5, 5),
-    ("inc-002", "atoro", "media", "pendiente_validacion", -12.1211, -77.0282, 2, 20),
-    ("inc-003", "inundacion", "baja", "validada", -11.9820, -77.0056, 1, 45),
-    ("inc-004", "otro", "media", "pendiente_validacion", -12.0565, -77.1182, 3, 12),
-    ("inc-005", "inundacion", "alta", "resuelta", -12.1690, -77.0211, 4, 300),
+    ("inc-001", "inundacion", "alta", "derivado", -12.0431, -77.0282, 5, 5),
+    ("inc-002", "atoro", "media", "pendiente", -12.1211, -77.0282, 2, 20),
+    ("inc-003", "inundacion", "baja", "derivado", -11.9820, -77.0056, 1, 45),
+    ("inc-004", "otro", "media", "pendiente", -12.0565, -77.1182, 3, 12),
+    ("inc-005", "inundacion", "alta", "derivado", -12.1690, -77.0211, 4, 300),
 ]
 for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
     _ultimo = _ahora - timedelta(minutes=_min)

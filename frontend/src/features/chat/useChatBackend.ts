@@ -49,6 +49,8 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
   const socketRef = useRef<ChatSocket | null>(null);
   const pasoRef = useRef('inicio');
   const urlFotoRef = useRef<{ ok: (u: UrlSubida & { foto_key: string }) => void; fallo: (e: Error) => void } | null>(null);
+  // Último punto enviado: elige el serenazgo del distrito al sugerir números de emergencia.
+  const puntoRef = useRef<{ lat: number; lon: number } | null>(null);
   const cbUbicacion = useRef(onUbicacionCompartida);
   useEffect(() => { cbUbicacion.current = onUbicacionCompartida; });
 
@@ -85,7 +87,16 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
         break;
       case 'guardado':
         pasoRef.current = 'inicio';
-        msg = nuevo('kiritos', { texto: m.texto, tono: 'exito' });
+        msg = nuevo('kiritos', {
+          texto: m.texto,
+          tono: 'exito',
+          // Un servidor anterior no manda la clasificación: se sugieren los números generales.
+          contactos: {
+            tipo: m.tipo_incidencia ?? 'otro',
+            severidad: m.severidad ?? 'media',
+            ubicacion: puntoRef.current ?? undefined,
+          },
+        });
         break;
       case 'error':
         msg = nuevo('kiritos', { texto: m.texto, tono: 'error' });
@@ -160,6 +171,7 @@ export function useChatBackend({ activo = true, onUbicacionCompartida }: UseChat
     void (async () => {
       if (ubic) {
         const punto = { lat: ubic.lat, lon: ubic.lng, origen: ubic.fuente === 'gps' ? 'gps' as const : 'mapa' as const };
+        puntoRef.current = { lat: ubic.lat, lon: ubic.lng };
         listaRef.current = true;
         setUbicacionLista(true);
         cbUbicacion.current?.(ubic);

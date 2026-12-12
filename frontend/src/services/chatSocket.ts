@@ -20,7 +20,10 @@ export type MensajeServidor =
   | { tipo: 'pedir_ubicacion'; texto: string; permite_mapa?: boolean }
   | { tipo: 'url_subida'; url: string; campos: Record<string, string>; foto_key: string; content_type: string; expira_en?: number; max_bytes?: number }
   | { tipo: 'resumen'; texto: string; opciones?: OpcionServidor[] }
-  | { tipo: 'guardado'; texto: string; incidencia_id?: string; estado?: string }
+  | {
+      tipo: 'guardado'; texto: string; incidencia_id?: string; estado?: string;
+      tipo_incidencia?: 'inundacion' | 'atoro' | 'otro'; severidad?: 'baja' | 'media' | 'alta';
+    }
   | { tipo: 'error'; codigo: string; texto: string };
 
 export type EstadoConexion = 'conectando' | 'conectado' | 'reconectando' | 'cerrado';
@@ -53,11 +56,14 @@ export function interpretarMensaje(datos: unknown): MensajeServidor | null {
 }
 
 /**
- * Añade identidad solo contra un servidor local (dev_chat.py). En AWS la identidad
- * la fija el authorizer, no el cliente.
+ * URL del chat ciudadano. En AWS el autorizador exige `canal=chat` y, para un invitado, su id
+ * (`invitado`, 16 a 64 caracteres: letras, números, `-` y `_`; ver backend/functions/autorizador_ws).
+ * Contra el servidor local (dev_chat.py) se añade además `identidad` y `tipo`.
  */
 export function urlConIdentidad(base: string, identidad: string, tipo: 'cuenta' | 'invitado' = 'invitado'): string {
   const u = new URL(base);
+  u.searchParams.set('canal', 'chat');
+  u.searchParams.set('invitado', identidad);
   if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
     u.searchParams.set('identidad', identidad);
     u.searchParams.set('tipo', tipo);

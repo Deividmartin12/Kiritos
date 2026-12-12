@@ -18,21 +18,21 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-001', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 14, num_personas: 11, con_foto: true,
     lat: -12.0431, lon: -77.0282, geohash: '6mg3',
-    estado: 'en_atencion', creada: hace(90), ultimo_reporte: hace(5),
+    estado: 'derivado', creada: hace(90), ultimo_reporte: hace(5),
     descripcion: 'Inundación grave en av. Abancay. Agua supera 50 cm, bloquea el tránsito.',
   },
   {
     id: 'inc-002', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 8, num_personas: 7, con_foto: true,
     lat: -12.0445, lon: -77.0298, geohash: '6mg3',
-    estado: 'validada', creada: hace(60), ultimo_reporte: hace(12),
+    estado: 'derivado', creada: hace(60), ultimo_reporte: hace(12),
     descripcion: 'Desborde canal en jr. Lampa. Agua ingresando a galerías.',
   },
   {
     id: 'inc-003', tipo: 'inundacion', severidad: 'media', prioridad: 'alta',
     num_reportes: 6, num_personas: 5, con_foto: false,
     lat: -12.0418, lon: -77.0310, geohash: '6mg3',
-    estado: 'pendiente_validacion', creada: hace(45), ultimo_reporte: hace(20),
+    estado: 'pendiente', creada: hace(45), ultimo_reporte: hace(20),
     descripcion: 'Acumulación de agua en plaza Italia tras lluvias intensas.',
   },
 
@@ -41,14 +41,14 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-004', tipo: 'atoro', severidad: 'media', prioridad: 'media',
     num_reportes: 5, num_personas: 4, con_foto: true,
     lat: -12.1211, lon: -77.0282, geohash: '6mg0',
-    estado: 'validada', creada: hace(120), ultimo_reporte: hace(30),
+    estado: 'derivado', creada: hace(120), ultimo_reporte: hace(30),
     descripcion: 'Alcantarilla obstruida en Av. Larco. Olores y agua estancada.',
   },
   {
     id: 'inc-005', tipo: 'atoro', severidad: 'baja', prioridad: 'media',
     num_reportes: 3, num_personas: 3, con_foto: false,
     lat: -12.1225, lon: -77.0265, geohash: '6mg0',
-    estado: 'pendiente_validacion', creada: hace(80), ultimo_reporte: hace(40),
+    estado: 'pendiente', creada: hace(80), ultimo_reporte: hace(40),
     descripcion: 'Rejilla colapsada frente al Larcomar. Desborde menor.',
   },
 
@@ -57,21 +57,21 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-006', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 18, num_personas: 15, con_foto: true,
     lat: -11.9820, lon: -77.0056, geohash: '6mg5',
-    estado: 'en_atencion', creada: hace(50), ultimo_reporte: hace(3),
+    estado: 'derivado', creada: hace(50), ultimo_reporte: hace(3),
     descripcion: 'Desborde río Rímac sector Zárate. Familias evacuadas. CRÍTICO.',
   },
   {
     id: 'inc-007', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 10, num_personas: 9, con_foto: true,
     lat: -11.9838, lon: -77.0070, geohash: '6mg5',
-    estado: 'en_atencion', creada: hace(40), ultimo_reporte: hace(7),
+    estado: 'derivado', creada: hace(40), ultimo_reporte: hace(7),
     descripcion: 'Viviendas anegadas en Canto Rey. Riesgo de deslizamiento.',
   },
   {
     id: 'inc-008', tipo: 'otro', severidad: 'alta', prioridad: 'alta',
     num_reportes: 7, num_personas: 6, con_foto: true,
     lat: -11.9805, lon: -77.0040, geohash: '6mg5',
-    estado: 'pendiente_validacion', creada: hace(35), ultimo_reporte: hace(10),
+    estado: 'pendiente', creada: hace(35), ultimo_reporte: hace(10),
     descripcion: 'Deslizamiento de tierra bloquea vía principal. Personas atrapadas.',
   },
 
@@ -80,14 +80,14 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-009', tipo: 'atoro', severidad: 'alta', prioridad: 'alta',
     num_reportes: 9, num_personas: 7, con_foto: true,
     lat: -12.0565, lon: -77.1182, geohash: '6mfz',
-    estado: 'en_atencion', creada: hace(55), ultimo_reporte: hace(6),
+    estado: 'derivado', creada: hace(55), ultimo_reporte: hace(6),
     descripcion: 'Colector principal colapsado en Puerto Nuevo. Desborde masivo.',
   },
   {
     id: 'inc-010', tipo: 'inundacion', severidad: 'media', prioridad: 'media',
     num_reportes: 4, num_personas: 4, con_foto: false,
     lat: -12.0580, lon: -77.1200, geohash: '6mfz',
-    estado: 'validada', creada: hace(100), ultimo_reporte: hace(45),
+    estado: 'derivado', creada: hace(100), ultimo_reporte: hace(45),
     descripcion: 'Agua estancada en Av. Faucett. Dificulta acceso al aeropuerto.',
   },
 
@@ -96,7 +96,7 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-011', tipo: 'otro', severidad: 'media', prioridad: 'media',
     num_reportes: 2, num_personas: 2, con_foto: false,
     lat: -12.2124, lon: -76.9393, geohash: '6mft',
-    estado: 'pendiente_validacion', creada: hace(25), ultimo_reporte: hace(22),
+    estado: 'pendiente', creada: hace(25), ultimo_reporte: hace(22),
     descripcion: 'Poste caído sobre la calzada en sector industrial.',
   },
 
@@ -105,7 +105,7 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-012', tipo: 'inundacion', severidad: 'media', prioridad: 'media',
     num_reportes: 5, num_personas: 4, con_foto: true,
     lat: -12.0252, lon: -76.9218, geohash: '6mg6',
-    estado: 'validada', creada: hace(70), ultimo_reporte: hace(35),
+    estado: 'derivado', creada: hace(70), ultimo_reporte: hace(35),
     descripcion: 'Huaico menor bloquea carretera central km 12.',
   },
 
@@ -114,17 +114,17 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-013', tipo: 'inundacion', severidad: 'baja', prioridad: 'baja',
     num_reportes: 1, num_personas: 1, con_foto: false,
     lat: -11.9975, lon: -77.0570, geohash: '6mg4',
-    estado: 'pendiente_validacion', creada: hace(10), ultimo_reporte: hace(10),
+    estado: 'pendiente', creada: hace(10), ultimo_reporte: hace(10),
     descripcion: 'Charco profundo en intersección de Túpac Amaru.',
   },
 
-  // ── Chorrillos: resuelta ──────────────────────────────────────────────────
+  // ── Chorrillos: derivada a Defensa Civil ──────────────────────────────────
   {
     id: 'inc-014', tipo: 'inundacion', severidad: 'alta', prioridad: 'alta',
     num_reportes: 11, num_personas: 8, con_foto: true,
     lat: -12.1690, lon: -77.0211, geohash: '6mft',
-    estado: 'resuelta', creada: hace(300), ultimo_reporte: hace(120),
-    descripcion: 'Inundación en La Chira resuelta. Brigada municipal intervino.',
+    estado: 'derivado', creada: hace(300), ultimo_reporte: hace(120),
+    descripcion: 'Inundación en La Chira. Derivada a Defensa Civil.',
   },
 
   // ── Surco: atoro nuevo ────────────────────────────────────────────────────
@@ -132,7 +132,7 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-015', tipo: 'atoro', severidad: 'media', prioridad: 'media',
     num_reportes: 3, num_personas: 3, con_foto: true,
     lat: -12.1424, lon: -76.9930, geohash: '6mg1',
-    estado: 'pendiente_validacion', creada: hace(15), ultimo_reporte: hace(15),
+    estado: 'pendiente', creada: hace(15), ultimo_reporte: hace(15),
     descripcion: 'Colector bloqueado en Av. Primavera. Agua en vereda.',
   },
 
@@ -141,14 +141,14 @@ export const MOCK_INCIDENCIAS: Incidencia[] = [
     id: 'inc-016', tipo: 'inundacion', severidad: 'media', prioridad: 'media',
     num_reportes: 6, num_personas: 5, con_foto: true,
     lat: -11.9735, lon: -77.0680, geohash: '6mg4',
-    estado: 'en_atencion', creada: hace(65), ultimo_reporte: hace(18),
+    estado: 'derivado', creada: hace(65), ultimo_reporte: hace(18),
     descripcion: 'Desborde acequia en sector industrial Los Olivos.',
   },
   {
     id: 'inc-017', tipo: 'atoro', severidad: 'baja', prioridad: 'baja',
     num_reportes: 2, num_personas: 2, con_foto: false,
     lat: -11.9750, lon: -77.0665, geohash: '6mg4',
-    estado: 'pendiente_validacion', creada: hace(30), ultimo_reporte: hace(28),
+    estado: 'pendiente', creada: hace(30), ultimo_reporte: hace(28),
     descripcion: 'Rejilla obstruida por hojas. Riesgo de acumulación.',
   },
 ];
@@ -159,15 +159,13 @@ export interface FiltrosIncidencias {
   tipos:       Set<string>;
   prioridades: Set<string>;
   estados:     Set<string>;
-  soloActivas: boolean;
   busqueda:    string;
 }
 
 export const FILTROS_INICIALES: FiltrosIncidencias = {
   tipos:       new Set(['inundacion', 'atoro', 'otro']),
   prioridades: new Set(['alta', 'media', 'baja']),
-  estados:     new Set(['pendiente_validacion', 'validada', 'en_atencion']),
-  soloActivas: true,
+  estados:     new Set(['pendiente', 'derivado']),
   busqueda:    '',
 };
 
@@ -211,7 +209,6 @@ export function useIncidencias(modo: ModoIncidencias = 'publico') {
     if (!filtros.tipos.has(inc.tipo))           return false;
     if (!filtros.prioridades.has(inc.prioridad)) return false;
     if (!filtros.estados.has(inc.estado))        return false;
-    if (filtros.soloActivas && (inc.estado === 'resuelta' || inc.estado === 'descartada')) return false;
     if (filtros.busqueda) {
       const q = filtros.busqueda.toLowerCase();
       if (!inc.descripcion?.toLowerCase().includes(q) && !inc.tipo.includes(q)) return false;

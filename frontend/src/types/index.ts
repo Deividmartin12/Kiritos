@@ -4,11 +4,8 @@ export type TipoIncidencia = 'inundacion' | 'atoro' | 'otro';
 export type Severidad      = 'baja' | 'media' | 'alta';
 export type PrioridadNivel = 'baja' | 'media' | 'alta';
 export type EstadoIncidencia =
-  | 'pendiente_validacion'
-  | 'validada'
-  | 'en_atencion'
-  | 'resuelta'
-  | 'descartada';
+  | 'pendiente'   // la municipalidad aún no la atiende
+  | 'derivado';   // se envió a la institución que corresponde (sigue abierta)
 
 // ─── Clasificación (salida de Bedrock) ───────────────────────────────────────
 
@@ -77,6 +74,8 @@ export interface MensajeChat {
   /** Con `pideUbicacion`: el servidor admite que se marque el punto en el mapa. */
   permiteMapa?: boolean;
   tono?: 'error' | 'exito' | 'resumen';
+  /** Mostrar los números de emergencia recomendados para esta incidencia. */
+  contactos?: { tipo: TipoIncidencia; severidad: Severidad; ubicacion?: { lat: number; lon: number } };
   timestamp:  Date;
 }
 

@@ -15,7 +15,7 @@ PERSONAL = Usuario("staff", frozenset({"municipalidad"}))
 CIUDADANO = Usuario("ana", frozenset())
 
 
-def incidencia(iid, estado="pendiente_validacion", minutos=0) -> Incidencia:
+def incidencia(iid, estado="pendiente", minutos=0) -> Incidencia:
     return Incidencia(
         id=iid, tipo="inundacion", severidad="media", prioridad="media", num_reportes=1,
         num_personas=1, con_foto=False, lat=-12.0, lon=-77.0, geohash="6mc7ytz", estado=estado,
@@ -63,31 +63,29 @@ def cliente(repos):
 # --- publico ---------------------------------------------------------------------------------
 
 
-def test_publico_lista_solo_abiertas_sin_autenticacion(cliente, repos):
+def test_publico_lista_pendientes_y_derivadas_sin_autenticacion(cliente, repos):
     inc, _ = repos
-    inc.crear(incidencia("a", "pendiente_validacion", 1))
-    inc.crear(incidencia("b", "validada", 3))
-    inc.crear(incidencia("c", "resuelta", 5))
-    inc.crear(incidencia("d", "descartada", 6))
+    inc.crear(incidencia("a", "pendiente", 1))
+    inc.crear(incidencia("b", "derivado", 3))
     r = cliente.get("/publico/incidencias")
     assert r.status_code == 200
     assert [i["id"] for i in r.json()] == ["b", "a"]
 
 
-def test_publico_filtra_por_estado_y_rechaza_cerrados(cliente, repos):
+def test_publico_filtra_por_estado_y_rechaza_los_estados_anteriores(cliente, repos):
     inc, _ = repos
-    inc.crear(incidencia("a", "validada"))
-    assert [i["id"] for i in cliente.get("/publico/incidencias?estado=validada").json()] == ["a"]
-    assert cliente.get("/publico/incidencias?estado=resuelta").status_code == 422
+    inc.crear(incidencia("a", "derivado"))
+    inc.crear(incidencia("b", "pendiente"))
+    assert [i["id"] for i in cliente.get("/publico/incidencias?estado=derivado").json()] == ["a"]
+    for anterior in ("validada", "en_atencion", "resuelta", "descartada"):
+        assert cliente.get(f"/publico/incidencias?estado={anterior}").status_code == 422
 
 
-def test_publico_detalle_oculta_cerradas_y_no_expone_version(cliente, repos):
+def test_publico_detalle_no_expone_version(cliente, repos):
     inc, _ = repos
-    inc.crear(incidencia("a", "validada"))
-    inc.crear(incidencia("b", "resuelta"))
+    inc.crear(incidencia("a", "derivado"))
     r = cliente.get("/publico/incidencias/a")
     assert r.status_code == 200 and "version" not in r.json()
-    assert cliente.get("/publico/incidencias/b").status_code == 404
     assert cliente.get("/publico/incidencias/zzz").status_code == 404
 
 
@@ -116,16 +114,16 @@ def test_admin_rechaza_sin_token_y_sin_grupo(cliente):
     assert cliente.get("/admin/incidencias").status_code == 401
     cliente.usuario = CIUDADANO
     assert cliente.get("/admin/incidencias").status_code == 403
-    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"}).status_code == 403
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "derivado"}).status_code == 403
 
 
 def test_admin_lista_por_estado(cliente, repos):
     inc, _ = repos
-    inc.crear(incidencia("a", "pendiente_validacion"))
-    inc.crear(incidencia("b", "validada"))
+    inc.crear(incidencia("a", "pendiente"))
+    inc.crear(incidencia("b", "derivado"))
     cliente.usuario = PERSONAL
-    assert [i["id"] for i in cliente.get("/admin/incidencias?estado=pendiente_validacion").json()] == ["a"]
-    assert [i["id"] for i in cliente.get("/admin/incidencias?estado=validada").json()] == ["b"]
+    assert [i["id"] for i in cliente.get("/admin/incidencias?estado=pendiente").json()] == ["a"]
+    assert [i["id"] for i in cliente.get("/admin/incidencias?estado=derivado").json()] == ["b"]
     assert cliente.get("/admin/incidencias?estado=xx").status_code == 422
 
 
@@ -148,16 +146,16 @@ def test_admin_cambia_estado_y_sube_la_version(cliente, repos):
     inc, _ = repos
     inc.crear(incidencia("a"))
     cliente.usuario = PERSONAL
-    r = cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"})
-    assert r.status_code == 200 and r.json()["estado"] == "validada"
+    r = cliente.patch("/admin/incidencias/a/estado", json={"estado": "derivado"})
+    assert r.status_code == 200 and r.json()["estado"] == "derivado"
     registro = inc.obtener("a")
-    assert registro.incidencia.estado == "validada" and registro.version == 2
+    assert registro.incidencia.estado == "derivado" and registro.version == 2
 
 
 def test_admin_estado_invalido_o_inexistente(cliente, repos):
     cliente.usuario = PERSONAL
     assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "xx"}).status_code == 422
-    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"}).status_code == 404
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "derivado"}).status_code == 404
 
 
 def test_admin_reintenta_ante_conflicto_y_da_409_si_persiste(cliente, repos, monkeypatch):
@@ -176,13 +174,13 @@ def test_admin_reintenta_ante_conflicto_y_da_409_si_persiste(cliente, repos, mon
         return original(i, v)
 
     monkeypatch.setattr(inc, "actualizar", una_vez_falla)
-    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "validada"}).status_code == 200
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "derivado"}).status_code == 200
 
     def siempre_falla(i, v):
         raise ConflictoDeEscritura("x")
 
     monkeypatch.setattr(inc, "actualizar", siempre_falla)
-    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "resuelta"}).status_code == 409
+    assert cliente.patch("/admin/incidencias/a/estado", json={"estado": "derivado"}).status_code == 409
 
 
 # --- identidad desde el evento de API Gateway ------------------------------------------------
@@ -203,23 +201,32 @@ def test_usuario_desde_evento_http_api_y_rest_api():
 
 def test_admin_lista_todos_los_estados_sin_filtro(cliente, repos):
     inc, _ = repos
-    inc.crear(incidencia("a", "pendiente_validacion", 1))
-    inc.crear(incidencia("b", "resuelta", 3))
-    inc.crear(incidencia("c", "descartada", 2))
+    inc.crear(incidencia("a", "pendiente", 1))
+    inc.crear(incidencia("b", "derivado", 3))
+    inc.crear(incidencia("c", "pendiente", 2))
     cliente.usuario = PERSONAL
     assert [i["id"] for i in cliente.get("/admin/incidencias").json()] == ["b", "c", "a"]
+
+
+def test_admin_rechaza_los_estados_anteriores(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a"))
+    cliente.usuario = PERSONAL
+    for anterior in ("validada", "en_atencion", "resuelta", "descartada"):
+        assert cliente.patch("/admin/incidencias/a", json={"estado": anterior}).status_code == 422
+    assert inc.obtener("a").incidencia.estado == "pendiente"
 
 
 def test_admin_cambia_prioridad_y_estado_juntos(cliente, repos):
     inc, _ = repos
     inc.crear(incidencia("a"))
     cliente.usuario = PERSONAL
-    r = cliente.patch("/admin/incidencias/a", json={"prioridad": "alta", "estado": "en_atencion"})
+    r = cliente.patch("/admin/incidencias/a", json={"prioridad": "alta", "estado": "derivado"})
     assert r.status_code == 200
     guardada = inc.obtener("a").incidencia
-    assert (guardada.prioridad, guardada.estado) == ("alta", "en_atencion")
+    assert (guardada.prioridad, guardada.estado) == ("alta", "derivado")
     solo = cliente.patch("/admin/incidencias/a", json={"prioridad": "baja"})
-    assert solo.json()["prioridad"] == "baja" and solo.json()["estado"] == "en_atencion"
+    assert solo.json()["prioridad"] == "baja" and solo.json()["estado"] == "derivado"
 
 
 def test_admin_patch_incidencia_valida_cuerpo_y_permisos(cliente, repos):

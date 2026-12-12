@@ -23,7 +23,7 @@ def incidencia(**cambios) -> Incidencia:
     base = {
         "id": "inc-1", "tipo": "inundacion", "severidad": "alta", "prioridad": "alta",
         "num_reportes": 1, "num_personas": 1, "con_foto": False, "lat": -12.05, "lon": -77.04,
-        "geohash": "6mc5", "estado": "pendiente_validacion", "creada": AHORA,
+        "geohash": "6mc5", "estado": "pendiente", "creada": AHORA,
         "ultimo_reporte": AHORA,
     }
     return Incidencia(**(base | cambios))
@@ -83,9 +83,9 @@ def test_mas_reportes_es_motivo_reporte():
 
 def test_un_cambio_del_personal_es_motivo_cambio():
     aviso = aviso_desde_registro(
-        registro("MODIFY", incidencia(estado="en_atencion"), incidencia())
+        registro("MODIFY", incidencia(estado="derivado"), incidencia())
     )
-    assert aviso.motivo == "cambio" and aviso.incidencia.estado == "en_atencion"
+    assert aviso.motivo == "cambio" and aviso.incidencia.estado == "derivado"
 
 
 def test_no_se_avisa_si_solo_cambia_la_version_ni_de_borrados():

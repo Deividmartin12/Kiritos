@@ -33,7 +33,7 @@ La foto es opcional. El cliente puede enviar `accion` con `omitir` en cualquier 
 | `pedir_ubicacion` | `texto`, `permite_mapa` | Si el GPS se deniega, el cliente ofrece marcar un punto |
 | `url_subida` | `url`, `campos` (objeto), `foto_key`, `content_type`, `expira_en` (segundos), `max_bytes` | Subir con `POST` de formulario (ver arriba) |
 | `resumen` | `texto`, `opciones[]` | Resumen para confirmar |
-| `guardado` | `texto`, `incidencia_id`, `estado` | Resultado final |
+| `guardado` | `texto`, `incidencia_id`, `estado`, `tipo_incidencia`, `severidad` | Resultado final. `tipo_incidencia` (`inundacion`, `atoro` u `otro`) y `severidad` (`baja`, `media` o `alta`) son la clasificación del reporte; el cliente los usa para sugerir números de emergencia |
 | `error` | `codigo`, `texto` | Ver códigos abajo |
 
 Cada elemento de `opciones` tiene `valor` (igual que el `valor` de `accion`) y `etiqueta` (hasta 40 caracteres). El usuario puede pulsar la opción o escribir.
@@ -57,7 +57,7 @@ La Lambda Notificar (`backend/functions/notificar_stream`) lee el Stream de `Inc
 Un aviso se puede perder mientras el panel reconecta (API Gateway cierra el WebSocket tras 10 min sin tráfico o 2 h en total). Por eso el panel recarga la lista cada vez que se reconecta.
 
 ```json
-{"tipo": "incidencia", "motivo": "nueva", "incidencia": {"id": "inc-9", "tipo": "inundacion", "prioridad": "alta", "estado": "pendiente_validacion", "...": "..."}}
+{"tipo": "incidencia", "motivo": "nueva", "incidencia": {"id": "inc-9", "tipo": "inundacion", "prioridad": "alta", "estado": "pendiente", "...": "..."}}
 ```
 
 ## Ejemplos

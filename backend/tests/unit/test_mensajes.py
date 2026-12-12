@@ -117,7 +117,10 @@ def test_modelos_servidor_validan_campos():
     with pytest.raises(ValueError):
         ErrorServidor(codigo="inventado", texto="x")
     with pytest.raises(ValueError):
-        Guardado(texto="ok", incidencia_id="i1", estado="inventado")
+        Guardado(
+            texto="ok", incidencia_id="i1", estado="inventado", tipo_incidencia="atoro",
+            severidad="baja",
+        )
     with pytest.raises(ValueError):
         UrlSubida(
             url="u", campos={}, foto_key="k", content_type="image/gif", expira_en=60, max_bytes=1
@@ -128,7 +131,10 @@ def test_tipos_por_defecto_de_servidor():
     modelos = {
         "pedir_ubicacion": PedirUbicacion(texto="x"),
         "resumen": Resumen(texto="x"),
-        "guardado": Guardado(texto="x", incidencia_id="i", estado="validada"),
+        "guardado": Guardado(
+            texto="x", incidencia_id="i", estado="derivado", tipo_incidencia="otro",
+            severidad="media",
+        ),
         "url_subida": UrlSubida(
             url="u",
             campos={"key": "k"},
