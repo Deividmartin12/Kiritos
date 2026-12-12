@@ -55,3 +55,22 @@ Cada elemento de `opciones` tiene `valor` (igual que el `valor` de `accion`) y `
 {"tipo": "bot", "texto": "¿Qué ocurre?", "paso": "inicio", "opciones": []}
 {"tipo": "error", "codigo": "mensaje_invalido", "texto": "No entendí el mensaje."}
 ```
+
+## Reglas de la conversación
+
+- **Al conectar,** el cliente envía `reanudar`. Si no hay avance, el servidor responde con el saludo (`bot`, `paso: inicio`). Si lo hay, responde "Retomemos donde ibas." y repite la pregunta del paso actual por la conexión nueva. La conversación se guarda por persona, no por conexión, y vence a las 24 h sin mensajes.
+- **Varias respuestas por mensaje.** Un mensaje del cliente puede recibir más de una respuesta (por ejemplo, un aviso y luego la siguiente pregunta). Llegan en orden. El cliente no debe suponer una sola.
+- **Cancelar.** El botón `cancelar`, o escribir "cancelar", borra el avance y empieza un reporte nuevo. Siempre se acepta, salvo después de confirmar.
+- **Confirmar dos veces no duplica el reporte.** La conversación se cierra al guardar; un segundo `confirmar` encuentra una conversación nueva y recibe un `bot` de "No pude usar ese mensaje".
+- **Límites.** 20 mensajes por minuto y 200 por hora por persona, y 60 por conversación. Cada mensaje de texto admite hasta 1000 caracteres, y el cuerpo completo hasta 16 KB.
+
+### Cuándo llega cada error
+
+| `codigo` | Cuándo | Qué puede hacer la persona |
+|---|---|---|
+| `mensaje_invalido` | El mensaje no cumple este contrato | Seguir: la conversación no cambia |
+| `demasiados_mensajes` | Ritmo demasiado alto, o tope de 60 mensajes en la conversación | Esperar un momento, o enviar `cancelar` si es el tope |
+| `ubicacion_invalida` | El punto está fuera de Perú | Enviar otro punto: el bot lo vuelve a pedir |
+| `foto_invalida` | La foto subida no se pudo usar (no existe, pesa demasiado, no es JPEG o PNG) | Subir otra foto u omitirla |
+| `servicio_no_disponible` | Falló algo interno | Repetir el mismo mensaje: lo enviado antes sigue guardado |
+| `no_autorizado` | La conexión no trae identidad | Volver a iniciar sesión |

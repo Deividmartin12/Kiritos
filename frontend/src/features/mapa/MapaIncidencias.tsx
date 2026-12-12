@@ -36,6 +36,7 @@ import {
   todasLasClavesPines,
   type BucketTamaño,
 } from './pines';
+import { describirIncidencia, escaparHtml } from './descripcion';
 
 // Lima, Perú
 const CENTRO_PERU: [number, number] = [-77.0428, -12.0464];
@@ -86,14 +87,18 @@ interface Props {
   cargando:       boolean;
   seleccionada?:  Incidencia | null;
   onSeleccionar?: (inc: Incidencia | null) => void;
+  /** Si se pasa, el popup del pin muestra un botón "Ver detalle" que llama a esta función. */
+  onVerDetalle?: (inc: Incidencia) => void;
   /** Ubicación de la persona (mapa ciudadano): se marca y se centra el mapa en ella. */
   ubicacionUsuario?: { lat: number; lon: number } | null;
 }
 
-export default function MapaIncidencias({ incidencias, cargando, seleccionada, onSeleccionar, ubicacionUsuario }: Props) {
+export default function MapaIncidencias({ incidencias, cargando, seleccionada, onSeleccionar, onVerDetalle, ubicacionUsuario }: Props) {
   const divRef    = useRef<HTMLDivElement>(null);
   const mapaRef   = useRef<maplibregl.Map | null>(null);
   const popupRef  = useRef<maplibregl.Popup | null>(null);
+  const verDetalleRef = useRef(onVerDetalle);
+  useEffect(() => { verDetalleRef.current = onVerDetalle; });
   const [listo,   setListo]   = useState(false);
   const [cargandoPines, setCargandoPines] = useState(false);
 
@@ -121,7 +126,13 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
       setListo(true);
     });
 
+    // MapLibre solo escucha el tamaño de la ventana: si el contenedor cambia (por ejemplo al abrir un
+    // panel lateral), hay que avisarle.
+    const observador = new ResizeObserver(() => mapa.resize());
+    observador.observe(divRef.current);
+
     return () => {
+      observador.disconnect();
       mapa.remove();
       mapaRef.current = null;
       setListo(false);
@@ -331,8 +342,10 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
       const inc   = incidencias.find((i) => i.id === props.id);
       if (!inc) return;
 
-      onSeleccionar?.(inc);
+      // Primero se cierra el popup anterior (su evento `close` avisa onSeleccionar(null)); si fuera al
+      // revés, esa notificación borraría la selección que se acaba de hacer.
       popupRef.current?.remove();
+      onSeleccionar?.(inc);
 
       const coords = (f.geometry as Point).coordinates as [number, number];
       const color  = COLOR_PRIORIDAD[inc.prioridad];
@@ -356,7 +369,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
                 </span>
               </div>
             </div>
-            ${inc.descripcion ? `<p class="kpopup-desc">${inc.descripcion}</p>` : ''}
+            <p class="kpopup-desc">${escaparHtml(describirIncidencia(inc))}</p>
             <div class="kpopup-fila">
               <span class="kpopup-estado" style="color:${COLOR_ESTADO[inc.estado]}">${ETIQUETA_ESTADO[inc.estado] ?? inc.estado}</span>
               <span class="kpopup-sep">·</span>
@@ -382,10 +395,16 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
               <div class="kpopup-zona-aviso" style="border-left:3px solid ${color}">
                 <strong>Zona de impacto activa</strong> — ${inc.num_personas} personas reportan este sector
               </div>` : ''}
+            ${verDetalleRef.current ? '<button type="button" class="kpopup-btn-detalle" data-accion="ver-detalle">Ver detalle</button>' : ''}
           </div>`)
         .addTo(mapa);
 
-      popupRef.current.on('close', () => onSeleccionar?.(null));
+      const popup = popupRef.current;
+      popup.on('close', () => onSeleccionar?.(null));
+      popup.getElement()?.querySelector('[data-accion="ver-detalle"]')?.addEventListener('click', () => {
+        verDetalleRef.current?.(inc);
+        popup.remove(); // El detalle se muestra en el panel; el popup ya no hace falta
+      });
     };
 
     mapa.on('click', 'pines', handleClic);

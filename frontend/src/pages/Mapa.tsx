@@ -10,6 +10,7 @@ import MenuMunicipalidad from '../components/MenuMunicipalidad';
 import type { UbicacionChat } from '../types';
 import { COLOR_ESTADO, COLOR_PRIORIDAD, ETIQUETA_ESTADO, ETIQUETA_PRIORIDAD, ETIQUETA_TIPO } from '../features/mapa/pines';
 import { distanciaM, textoDistancia, type Punto } from '../features/mapa/geo';
+import { describirIncidencia } from '../features/mapa/descripcion';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
 import type { Incidencia, PrioridadNivel, TipoIncidencia } from '../types';
 import './mapa.css';
@@ -133,7 +134,7 @@ function TarjetaInc({ inc, sel, onClick, distancia }: { inc: Incidencia; sel: bo
         </span>
         <span className="km-tarjeta-t">{distancia !== undefined ? `${textoDistancia(distancia)} · ` : ''}{tiempoCorto(inc.ultimo_reporte)}</span>
       </div>
-      {inc.descripcion && <p className="km-tarjeta-desc">{inc.descripcion}</p>}
+      <p className="km-tarjeta-desc">{describirIncidencia(inc)}</p>
       <div className="km-tarjeta-pie">
         <span className="km-tarjeta-personas">👥 {inc.num_personas}</span>
         {inc.num_personas >= 2 && <span className="km-zona-chip" style={{ background:`${color}12`, color }}>Zona activa</span>}

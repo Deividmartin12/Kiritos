@@ -18,6 +18,7 @@ import boto3
 from fastapi.middleware.cors import CORSMiddleware
 from moto import mock_aws
 
+from common import geohash
 from common.auth import Usuario
 from common.models import Clasificacion, Incidencia, Reporte
 from common.repositorios.esquemas import TABLAS
@@ -50,7 +51,7 @@ for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
     _incidencias.crear(
         Incidencia(
             id=_id, tipo=_tipo, severidad=_sev, prioridad=_sev, num_reportes=_n, num_personas=_n,
-            con_foto=_n > 1, lat=_lat, lon=_lon, geohash="6mc7ytz", estado=_est,
+            con_foto=_n > 1, lat=_lat, lon=_lon, geohash=geohash.encode(_lat, _lon), estado=_est,
             creada=_ultimo - timedelta(minutes=30), ultimo_reporte=_ultimo,
         )
     )
@@ -59,7 +60,7 @@ for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
             Reporte(
                 id=f"{_id}-r{_k}", incidencia_id=_id, identidad=f"persona-{_k}",
                 tipo_identidad="invitado", descripcion=f"Reporte {_k + 1} de ejemplo ({_tipo})",
-                lat=_lat, lon=_lon, geohash="6mc7ytz", fecha=_ultimo - timedelta(minutes=_k),
+                lat=_lat, lon=_lon, geohash=geohash.encode(_lat, _lon), fecha=_ultimo - timedelta(minutes=_k),
                 clasificacion=Clasificacion(tipo=_tipo, severidad=_sev, confianza=0.9),
             )
         )

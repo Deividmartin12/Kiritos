@@ -20,6 +20,14 @@ La API queda en <http://localhost:8000> (documentación interactiva en `/docs`).
 
 `dev_server.py` es solo para desarrollo: usa DynamoDB simulado (moto) con 5 incidencias de ejemplo, trata a todos como personal de la municipalidad (sin login) y no toca AWS. Los datos se pierden al detenerlo. Los cambios que haces desde el panel se guardan mientras el servidor siga corriendo.
 
+### Chat en local (WebSocket)
+```bash
+cd backend
+uv run python dev_chat.py            # chat en ws://127.0.0.1:8765 y la API en http://localhost:8000
+uv run python dev_chat.py --demo     # cuatro conversaciones de ejemplo y sale
+```
+Ejecuta el chat real con DynamoDB y S3 simulados (moto) y con un modelo y un servicio de lugares simulados. Comparte la base con la API, así que lo que se reporta por el chat aparece en el mapa. La identidad la elige quien conecta (`?identidad=ana&tipo=cuenta`). Si ya corre `uvicorn dev_server:app` en el puerto 8000, `dev_chat.py` lo avisa y no levanta su API: ese servidor tiene su propia base, y los reportes del chat no aparecerían en él. Detén uno de los dos, o usa `--puerto-api` para otro puerto (o `--sin-api` si solo quieres el chat). Los datos se pierden al detenerlo. Límites en local: la subida de la foto no pasa por HTTP y el WebSocket está escrito con la librería estándar, solo para desarrollo.
+
 ### Frontend
 
 ```bash

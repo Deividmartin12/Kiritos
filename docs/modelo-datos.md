@@ -125,7 +125,7 @@ Patrones de acceso: guardar en `$connect`; borrar en `$disconnect`; listar por r
 
 - **`Conversaciones`:** al leer, comparar `ttl` con la hora actual y tratar una conversación vencida como inexistente. Si no, una persona que vuelva al día siguiente retomaría una conversación vieja en lugar de empezar una nueva.
 - **`Conexiones`:** al listar el panel, descartar las conexiones con `ttl` vencido, y borrar las que `postToConnection` indique que ya no existen.
-- Esta comprobación aún no está escrita: corresponde a los repositorios de `Conversaciones` y `Conexiones`, pendientes.
+- `Conversaciones`: ya la hace `RepositorioConversaciones.obtener`. `Conexiones`: queda para su repositorio, que sigue pendiente.
 
 ### Protecciones a definir en la infraestructura (CDK)
 

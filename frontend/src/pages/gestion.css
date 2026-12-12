@@ -93,7 +93,16 @@
 }
 
 /* Vista de mapa del operador */
-.ge-mapa-area { flex: 1 1 auto; position: relative; min-height: 0; }
+.ge-mapa-area { flex: 1 1 auto; position: relative; min-height: 0; display: flex; }
+.ge-mapa-mapa { flex: 1 1 auto; position: relative; min-width: 0; height: 100%; }
+/* Detalle de una incidencia a la derecha del mapa (misma estructura interna que el modal) */
+.ge-detalle-lateral { flex: 0 0 400px; width: 400px; display: flex; flex-direction: column; min-height: 0; background: #fff; border-left: 1px solid #e2e8f0; box-shadow: -4px 0 16px rgba(20,43,74,.08); animation: ge-entrar-derecha .18s ease-out; }
+@keyframes ge-entrar-derecha { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.ge-detalle-lateral .ge-stats { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 900px) {
+  /* En pantallas angostas no hay lugar al lado del mapa: el panel se superpone por la derecha */
+  .ge-detalle-lateral { position: absolute; top: 0; right: 0; bottom: 0; flex: none; width: min(100%, 400px); z-index: 10; }
+}
 /* Íconos Lucide */
 .ge-ico-inline { vertical-align: -2px; }
 .ge-btn-ico { display: inline-flex; align-items: center; gap: 5px; }

@@ -4,7 +4,7 @@
  * RF10: modificar prioridad · RF11: actualizar estado
  * Vista de lista y vista de mapa sobre las mismas incidencias (GET /admin/incidencias).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpDown, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Play, RefreshCw, Users, X } from 'lucide-react';
 import { useAuth } from '../features/auth/contextoAuth';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
@@ -42,11 +42,22 @@ const PRIORIDADES_POSIBLES: { valor: PrioridadNivel; label: string }[] = [
   { valor: 'baja',  label: 'Baja'  },
 ];
 
-// ─── Modal de detalle / edición ───────────────────────────────────────────────
+// ─── Detalle / edición de una incidencia ──────────────────────────────────────
+// Mismo contenido en dos presentaciones: panel a la derecha del mapa, o modal en la vista de lista.
+function Contenedor({ variante, children }: { variante: 'modal' | 'lateral'; children: ReactNode }) {
+  if (variante === 'lateral') {
+    return <aside className="ge-detalle-lateral" aria-label="Detalle de la incidencia">{children}</aside>;
+  }
+  return (
+    <div className="ge-overlay" role="dialog" aria-modal="true">
+      <div className="ge-modal">{children}</div>
+    </div>
+  );
+}
 
-function ModalDetalle({
-  inc, onCerrar, onGuardar,
-}: { inc: Incidencia; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => Promise<void> }) {
+function PanelDetalle({
+  inc, variante, onCerrar, onGuardar,
+}: { inc: Incidencia; variante: 'modal' | 'lateral'; onCerrar: () => void; onGuardar: (id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) => Promise<void> }) {
   const [prioridad, setPrioridad] = useState<PrioridadNivel>(inc.prioridad);
   const [estado,    setEstado]    = useState<EstadoIncidencia>(inc.estado);
   const [guardado,  setGuardado]  = useState(false);
@@ -79,140 +90,138 @@ function ModalDetalle({
   const colorP = COLOR_PRIORIDAD[prioridad];
 
   return (
-    <div className="ge-overlay" role="dialog" aria-modal="true">
-      <div className="ge-modal">
-        {/* Cabecera */}
-        <div className="ge-modal-head" style={{ borderTop: `3px solid ${colorP}` }}>
-          <div className="ge-modal-title">
-            <span className="ge-modal-icono" style={{ color: colorP }}><IconoTipo tipo={inc.tipo} size={28} /></span>
-            <div>
-              <h2 className="ge-modal-h2" style={{ color: colorP }}>{ETIQUETA_TIPO[inc.tipo]}</h2>
-              <span className="ge-modal-id">ID: {inc.id}</span>
-            </div>
+    <Contenedor variante={variante}>
+      {/* Cabecera */}
+      <div className="ge-modal-head" style={{ borderTop: `3px solid ${colorP}` }}>
+        <div className="ge-modal-title">
+          <span className="ge-modal-icono" style={{ color: colorP }}><IconoTipo tipo={inc.tipo} size={28} /></span>
+          <div>
+            <h2 className="ge-modal-h2" style={{ color: colorP }}>{ETIQUETA_TIPO[inc.tipo]}</h2>
+            <span className="ge-modal-id">ID: {inc.id}</span>
           </div>
-          <button className="ge-cerrar" onClick={onCerrar} aria-label="Cerrar"><X size={18} /></button>
+        </div>
+        <button className="ge-cerrar" onClick={onCerrar} aria-label="Cerrar"><X size={18} /></button>
+      </div>
+
+      <div className="ge-modal-body">
+        {/* Descripción */}
+        {inc.descripcion && (
+          <div className="ge-bloque">
+            <p className="ge-bloque-label">Descripción</p>
+            <p className="ge-bloque-texto">{inc.descripcion}</p>
+          </div>
+        )}
+
+        {/* Reportes individuales (de la API) */}
+        {reportes.length > 0 && (
+          <div className="ge-bloque">
+            <p className="ge-bloque-label">Reportes ({reportes.length})</p>
+            {reportes.map(r => (
+              <p key={r.id} className="ge-bloque-texto">
+                {r.descripcion || r.clasificacion.resumen || 'Sin descripción'}
+                {r.foto_key && <Camera size={13} className="ge-ico-inline" aria-label="Con foto" />}
+              </p>
+            ))}
+          </div>
+        )}
+
+        {/* Clasificación de la IA */}
+        <div className="ge-bloque ge-bloque-ia">
+          <p className="ge-bloque-label">Clasificación IA</p>
+          <div className="ge-ia-fila">
+            <span>Tipo:</span>
+            <strong>{ETIQUETA_TIPO[inc.tipo]}</strong>
+          </div>
+          <div className="ge-ia-fila">
+            <span>Severidad:</span>
+            <strong>{inc.severidad.charAt(0).toUpperCase()+inc.severidad.slice(1)}</strong>
+          </div>
+          <div className="ge-ia-fila">
+            <span>Prioridad asignada:</span>
+            <span className="ge-badge" style={{ background:`${COLOR_PRIORIDAD[inc.prioridad]}18`, color:COLOR_PRIORIDAD[inc.prioridad], border:`1px solid ${COLOR_PRIORIDAD[inc.prioridad]}45` }}>
+              {ETIQUETA_PRIORIDAD[inc.prioridad]}
+            </span>
+          </div>
+          <p className="ge-ia-nota"><Info size={12} className="ge-ico-inline" /> Clasificación generada automáticamente. Puede ser modificada.</p>
         </div>
 
-        <div className="ge-modal-body">
-          {/* Descripción */}
-          {inc.descripcion && (
-            <div className="ge-bloque">
-              <p className="ge-bloque-label">Descripción</p>
-              <p className="ge-bloque-texto">{inc.descripcion}</p>
-            </div>
-          )}
-
-          {/* Reportes individuales (de la API) */}
-          {reportes.length > 0 && (
-            <div className="ge-bloque">
-              <p className="ge-bloque-label">Reportes ({reportes.length})</p>
-              {reportes.map(r => (
-                <p key={r.id} className="ge-bloque-texto">
-                  {r.descripcion || r.clasificacion.resumen || 'Sin descripción'}
-                  {r.foto_key && <Camera size={13} className="ge-ico-inline" aria-label="Con foto" />}
-                </p>
-              ))}
-            </div>
-          )}
-
-          {/* Clasificación de la IA */}
-          <div className="ge-bloque ge-bloque-ia">
-            <p className="ge-bloque-label">Clasificación IA</p>
-            <div className="ge-ia-fila">
-              <span>Tipo:</span>
-              <strong>{ETIQUETA_TIPO[inc.tipo]}</strong>
-            </div>
-            <div className="ge-ia-fila">
-              <span>Severidad:</span>
-              <strong>{inc.severidad.charAt(0).toUpperCase()+inc.severidad.slice(1)}</strong>
-            </div>
-            <div className="ge-ia-fila">
-              <span>Prioridad asignada:</span>
-              <span className="ge-badge" style={{ background:`${COLOR_PRIORIDAD[inc.prioridad]}18`, color:COLOR_PRIORIDAD[inc.prioridad], border:`1px solid ${COLOR_PRIORIDAD[inc.prioridad]}45` }}>
-                {ETIQUETA_PRIORIDAD[inc.prioridad]}
-              </span>
-            </div>
-            <p className="ge-ia-nota"><Info size={12} className="ge-ico-inline" /> Clasificación generada automáticamente. Puede ser modificada.</p>
+        {/* Estadísticas */}
+        <div className="ge-bloque ge-stats">
+          <div className="ge-stat-item">
+            <span className="ge-stat-n">{inc.num_personas}</span>
+            <span className="ge-stat-l">Personas</span>
           </div>
-
-          {/* Estadísticas */}
-          <div className="ge-bloque ge-stats">
-            <div className="ge-stat-item">
-              <span className="ge-stat-n">{inc.num_personas}</span>
-              <span className="ge-stat-l">Personas</span>
-            </div>
-            <div className="ge-stat-item">
-              <span className="ge-stat-n">{inc.num_reportes}</span>
-              <span className="ge-stat-l">Reportes</span>
-            </div>
-            <div className="ge-stat-item">
-              <span className="ge-stat-n">{inc.con_foto ? <Check size={18} /> : '—'}</span>
-              <span className="ge-stat-l">Con foto</span>
-            </div>
-            <div className="ge-stat-item">
-              <span className="ge-stat-n">{tiempoRelativo(inc.ultimo_reporte)}</span>
-              <span className="ge-stat-l">Último rep.</span>
-            </div>
+          <div className="ge-stat-item">
+            <span className="ge-stat-n">{inc.num_reportes}</span>
+            <span className="ge-stat-l">Reportes</span>
           </div>
-
-          {/* Ubicación */}
-          <div className="ge-bloque">
-            <p className="ge-bloque-label">Ubicación</p>
-            <div className="ge-ubicacion">
-              <MapPin size={13} />
-              <span>Lat {inc.lat.toFixed(5)}, Lon {inc.lon.toFixed(5)}</span>
-
-            </div>
-            <MiniMapa lat={inc.lat} lon={inc.lon} color={colorP} />
+          <div className="ge-stat-item">
+            <span className="ge-stat-n">{inc.con_foto ? <Check size={18} /> : '—'}</span>
+            <span className="ge-stat-l">Con foto</span>
           </div>
-
-          {/* Foto placeholder */}
-          {inc.con_foto && (
-            <div className="ge-bloque">
-              <p className="ge-bloque-label">Fotografía adjunta</p>
-              <div className="ge-foto-placeholder">
-                <Camera size={16} className="ge-ico-inline" /> Foto disponible — se cargará desde S3 cuando el backend esté conectado
-              </div>
-            </div>
-          )}
-
-          {/* RF10: Modificar prioridad */}
-          <div className="ge-bloque">
-            <p className="ge-bloque-label">Modificar prioridad (RF10)</p>
-            <div className="ge-select-grupo">
-              {PRIORIDADES_POSIBLES.map(({ valor, label }) => (
-                <button key={valor}
-                  className={`ge-sel-btn ${prioridad === valor ? 'ge-sel-btn-on' : ''}`}
-                  style={prioridad === valor ? { background:`${COLOR_PRIORIDAD[valor]}18`, color:COLOR_PRIORIDAD[valor], borderColor:COLOR_PRIORIDAD[valor] } : {}}
-                  onClick={() => setPrioridad(valor)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* RF11: Actualizar estado */}
-          <div className="ge-bloque">
-            <p className="ge-bloque-label">Actualizar estado (RF11)</p>
-            <select className="ge-select" value={estado} onChange={e => setEstado(e.target.value as EstadoIncidencia)}>
-              {ESTADOS_POSIBLES.map(({ valor, label }) => (
-                <option key={valor} value={valor}>{label}</option>
-              ))}
-            </select>
+          <div className="ge-stat-item">
+            <span className="ge-stat-n">{tiempoRelativo(inc.ultimo_reporte)}</span>
+            <span className="ge-stat-l">Último rep.</span>
           </div>
         </div>
 
-        {/* Pie del modal */}
-        <div className="ge-modal-pie">
-          <button className="ge-btn-cancelar" onClick={onCerrar}>Cancelar</button>
-          {errorGuardar && <span role="alert" style={{ color: '#dc2626', marginRight: 'auto' }}>{errorGuardar}</span>}
-          <button className="ge-btn-guardar" onClick={handleGuardar} disabled={guardando}
-            style={{ background: guardado ? '#16a34a' : undefined }}>
-            {guardado ? <><Check size={14} className="ge-ico-inline" /> Guardado</> : guardando ? 'Guardando…' : 'Guardar cambios'}
-          </button>
+        {/* Ubicación */}
+        <div className="ge-bloque">
+          <p className="ge-bloque-label">Ubicación</p>
+          <div className="ge-ubicacion">
+            <MapPin size={13} />
+            <span>Lat {inc.lat.toFixed(5)}, Lon {inc.lon.toFixed(5)}</span>
+
+          </div>
+          <MiniMapa lat={inc.lat} lon={inc.lon} color={colorP} />
+        </div>
+
+        {/* Foto placeholder */}
+        {inc.con_foto && (
+          <div className="ge-bloque">
+            <p className="ge-bloque-label">Fotografía adjunta</p>
+            <div className="ge-foto-placeholder">
+              <Camera size={16} className="ge-ico-inline" /> Foto disponible — se cargará desde S3 cuando el backend esté conectado
+            </div>
+          </div>
+        )}
+
+        {/* RF10: Modificar prioridad */}
+        <div className="ge-bloque">
+          <p className="ge-bloque-label">Modificar prioridad (RF10)</p>
+          <div className="ge-select-grupo">
+            {PRIORIDADES_POSIBLES.map(({ valor, label }) => (
+              <button key={valor}
+                className={`ge-sel-btn ${prioridad === valor ? 'ge-sel-btn-on' : ''}`}
+                style={prioridad === valor ? { background:`${COLOR_PRIORIDAD[valor]}18`, color:COLOR_PRIORIDAD[valor], borderColor:COLOR_PRIORIDAD[valor] } : {}}
+                onClick={() => setPrioridad(valor)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* RF11: Actualizar estado */}
+        <div className="ge-bloque">
+          <p className="ge-bloque-label">Actualizar estado (RF11)</p>
+          <select className="ge-select" value={estado} onChange={e => setEstado(e.target.value as EstadoIncidencia)}>
+            {ESTADOS_POSIBLES.map(({ valor, label }) => (
+              <option key={valor} value={valor}>{label}</option>
+            ))}
+          </select>
         </div>
       </div>
-    </div>
+
+      {/* Pie del modal */}
+      <div className="ge-modal-pie">
+        <button className="ge-btn-cancelar" onClick={onCerrar}>{variante === 'lateral' ? 'Cerrar' : 'Cancelar'}</button>
+        {errorGuardar && <span role="alert" style={{ color: '#dc2626', marginRight: 'auto' }}>{errorGuardar}</span>}
+        <button className="ge-btn-guardar" onClick={handleGuardar} disabled={guardando}
+          style={{ background: guardado ? '#16a34a' : undefined }}>
+          {guardado ? <><Check size={14} className="ge-ico-inline" /> Guardado</> : guardando ? 'Guardando…' : 'Guardar cambios'}
+        </button>
+      </div>
+    </Contenedor>
   );
 }
 
@@ -433,6 +442,8 @@ export default function GestionEmergencias() {
   const { sesion, cerrarSesion } = useAuth();
   const [vista,    setVista]    = useState<'lista' | 'mapa'>('lista');
   const [detalle,  setDetalle]  = useState<Incidencia | null>(null);
+  // Pin tocado en el mapa (su popup está abierto). Distinto de `detalle`, que es lo que muestra el panel.
+  const [seleccionada, setSeleccionada] = useState<Incidencia | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [filTipo,  setFilTipo]  = useState<string>('todos');
   const [filEst,   setFilEst]   = useState<string>('activas');
@@ -446,6 +457,12 @@ export default function GestionEmergencias() {
   const [cargandoRep, setCargandoRep] = useState(false);
   const [ocupadas, setOcupadas] = useState<Set<string>>(new Set());
   const [errorRapido, setErrorRapido] = useState<string | null>(null);
+
+  function cambiarVista(v: 'lista' | 'mapa') {
+    setVista(v);
+    setDetalle(null);
+    setSeleccionada(null);
+  }
 
   async function guardar(id: string, prioridad: PrioridadNivel, estado: EstadoIncidencia) {
     // Con API, el servidor es la fuente de verdad: se muestra lo que devolvió.
@@ -580,8 +597,8 @@ export default function GestionEmergencias() {
               {ESTADOS_POSIBLES.map(({ valor, label }) => <option key={valor} value={valor}>{label}</option>)}
             </select>
             <div className="ge-select-grupo" role="group" aria-label="Vista">
-              <button className={`ge-sel-btn ge-btn-ico ${vista === 'lista' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('lista')}><List size={14} /> Lista</button>
-              <button className={`ge-sel-btn ge-btn-ico ${vista === 'mapa' ? 'ge-sel-btn-on' : ''}`} onClick={() => setVista('mapa')}><MapaIcono size={14} /> Mapa</button>
+              <button className={`ge-sel-btn ge-btn-ico ${vista === 'lista' ? 'ge-sel-btn-on' : ''}`} onClick={() => cambiarVista('lista')}><List size={14} /> Lista</button>
+              <button className={`ge-sel-btn ge-btn-ico ${vista === 'mapa' ? 'ge-sel-btn-on' : ''}`} onClick={() => cambiarVista('mapa')}><MapaIcono size={14} /> Mapa</button>
             </div>
             {vista === 'lista' && (
               <div className="ge-select-grupo" role="group" aria-label="Agrupación">
@@ -608,8 +625,11 @@ export default function GestionEmergencias() {
           {cargando && !error && <p className="ge-empty">Cargando incidencias…</p>}
           {vista === 'mapa' ? (
             <div className="ge-mapa-area">
-              <MapaIncidencias incidencias={filtradas} cargando={cargando} seleccionada={detalle}
-                onSeleccionar={inc => { if (inc) setDetalle(inc); }} />
+              <div className="ge-mapa-mapa">
+                <MapaIncidencias incidencias={filtradas} cargando={cargando} seleccionada={seleccionada}
+                  onSeleccionar={setSeleccionada} onVerDetalle={setDetalle} />
+              </div>
+              {detalle && <PanelDetalle key={detalle.id} variante="lateral" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
             </div>
           ) : agrupar === 'reportes' ? (
             <div className="ge-tabla-wrapper">
@@ -658,8 +678,8 @@ export default function GestionEmergencias() {
         </div>
       </div>
 
-      {/* Modal */}
-      {detalle && <ModalDetalle key={detalle.id} inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
+      {/* Modal (vista de lista). En la vista de mapa el detalle va en el panel lateral. */}
+      {detalle && vista === 'lista' && <PanelDetalle key={detalle.id} variante="modal" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}
     </div>
   );
 }

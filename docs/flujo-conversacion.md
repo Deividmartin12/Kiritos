@@ -47,3 +47,8 @@ Principio: la **descripción es obligatoria** y la **foto es opcional**. Nunca p
 Nota: la regla exacta para invitados con severidad alta está por decidir con la municipalidad.
 
 El estado de la conversación se guarda en la tabla `Conversaciones` (con TTL), asociado a la identidad de Cognito y no a la conexión WebSocket.
+
+## Probar el flujo completo
+
+- **Pruebas automáticas:** `backend/tests/unit/test_e2e.py` recorre el flujo a través de la Lambda real (`handler.manejador`) con DynamoDB y S3 simulados y con los simuladores de Bedrock y Location: reporte con foto y dirección que se suma a una incidencia, sin foto, inyección de prompt, mensajes hostiles, servicios caídos, conflicto foto y texto, reconexión, doble confirmación y paso a la API del mapa.
+- **En local, a mano:** `uv run python dev_chat.py` levanta el chat por WebSocket (`ws://127.0.0.1:8765/?identidad=ana`) y la API (`http://127.0.0.1:8000`) con los mismos datos, así que un reporte hecho por el chat aparece en `GET /publico/incidencias` y en el mapa. `uv run python dev_chat.py --demo` ejecuta cuatro conversaciones de ejemplo y muestra el resultado.
