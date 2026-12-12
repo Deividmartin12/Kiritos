@@ -32,6 +32,8 @@ El chat lee la identidad de `requestContext.authorizer`:
 - `sub` (o `principalId`): identidad de Cognito de la persona. **Obligatorio**: sin él, `$connect` responde 403.
 - `tipo_identidad`: `invitado` o `cuenta`. Cualquier otro valor se trata como `invitado`.
 
+**Pendiente:** el frontend no envía ningún token al conectar y aún no se definió el authorizer (cómo se valida el JWT de Cognito para cuentas y cómo se emiten identidades de invitado). En local el frontend manda `?identidad=...`, que `dev_chat.py` acepta y AWS no debe aceptar nunca.
+
 ## Permisos de IAM de la Lambda
 
 | Servicio | Acciones | Recurso |

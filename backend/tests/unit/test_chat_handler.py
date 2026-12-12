@@ -2557,3 +2557,71 @@ def test_sin_configuracion_el_arranque_falla_y_nombra_todo_lo_que_falta(dynamodb
     with pytest.raises(ConfiguracionInvalida, match="BUCKET_FOTOS.*MODELO_ID"):
         handler.manejador(evento_real("$connect"))
     handler._servicios.cache_clear()
+
+
+# --- Calle escrita despues de dar la ubicacion -------------------------------------------
+def test_una_calle_escrita_en_el_paso_de_la_foto_afina_el_punto(deps, sala, repo, lugares, en_foto):
+    deps.interpretar = lambda t, paso: Interpretacion(direccion="Av. Grau 450")
+    procesar(texto("el atoro esta en la esquina de Av. Grau 450"), deps)
+    assert lugares.llamadas == [("Av. Grau 450", LIMA[0], LIMA[1])]
+    c = guardada(repo)
+    assert (c.lat, c.lon) == (-12.05, -77.04)  # Punto afinado
+    assert (c.lat_usuario, c.lon_usuario) == LIMA  # Ancla: donde esta la persona
+    assert (c.paso, c.direccion_estado) == ("foto", "resuelta")
+    ubicada, foto = sala.mensajes
+    assert "Av. Grau 450, Lima" in ubicada.texto
+    assert foto == respuestas.pedir_foto()  # Sigue pidiendo la foto
+
+
+def test_si_la_calle_escrita_no_sirve_sigue_la_ubicacion_y_la_foto(deps, sala, repo, lugares, en_foto):
+    lugares.fallo = "sin_resultados"
+    deps.interpretar = lambda t, paso: Interpretacion(direccion="Calle que no existe 1")
+    procesar(texto("en Calle que no existe 1"), deps)
+    c = guardada(repo)
+    assert ((c.lat, c.lon), c.direccion_estado, c.paso) == (LIMA, "descartada", "foto")
+    assert sala.mensajes[-1] == respuestas.pedir_foto()
+
+
+def test_una_calle_escrita_en_la_confirmacion_vuelve_a_buscar_cercanas(deps, sala, repo, lugares, en_foto):
+    procesar(accion("omitir"), deps)
+    assert guardada(repo).paso == "confirmacion"
+    sala.enviados.clear()
+    deps.interpretar = lambda t, paso: Interpretacion(direccion="Av. Grau 450")
+    procesar(texto("corrijo: es en Av. Grau 450"), deps)
+    c = guardada(repo)
+    assert (c.lat, c.lon, c.direccion_estado, c.paso) == (-12.05, -77.04, "resuelta", "confirmacion")
+    assert sala.mensajes[-1].tipo == "resumen"
+    assert "la dirección que escribiste" in sala.mensajes[-1].texto
+
+
+def test_una_calle_que_no_sirve_en_la_confirmacion_repite_el_resumen(deps, sala, repo, lugares, en_foto):
+    procesar(accion("omitir"), deps)
+    sala.enviados.clear()
+    lugares.fallo = "sin_resultados"
+    deps.interpretar = lambda t, paso: Interpretacion(direccion="Calle que no existe 1")
+    procesar(texto("es en Calle que no existe 1"), deps)
+    assert guardada(repo).paso == "confirmacion"
+    assert sala.mensajes[-1].tipo == "resumen"
+
+
+def test_confirmar_con_texto_no_se_toma_como_calle(deps, sala, repo, lugares, en_foto):
+    procesar(accion("omitir"), deps)
+    deps.interpretar = lambda t, paso: Interpretacion(intencion="confirmar", direccion="Av. Grau 450")
+    procesar(texto("confirmo, Av. Grau 450"), deps)
+    assert lugares.llamadas == []
+    assert sala.mensajes[-1].tipo == "guardado"
+
+
+def test_con_la_ubicacion_dada_antes_la_descripcion_con_calle_pasa_directo_a_la_foto(
+    deps, sala, repo, lugares
+):
+    procesar(ubicacion(), deps)
+    assert sala.mensajes == [respuestas.pedir_descripcion_tras_ubicacion()]
+    sala.enviados.clear()
+    con_direccion(deps, "Calle San José con Luis Gonzales")
+    procesar(texto("Hola hay un atoro en la calle San José con Luis Gonzales"), deps)
+    assert lugares.llamadas == [("Calle San José con Luis Gonzales", LIMA[0], LIMA[1])]
+    c = guardada(repo)
+    assert (c.paso, c.direccion_estado, (c.lat, c.lon)) == ("foto", "resuelta", (-12.05, -77.04))
+    assert sala.mensajes[-1] == respuestas.pedir_foto()
+    assert all(m.tipo != "pedir_ubicacion" for m in sala.mensajes)

@@ -149,3 +149,34 @@ export async function coordenadasDesdeDireccion(
     return undefined;
   }
 }
+
+// ─── Varias coincidencias (para elegir en una lista) ─────────────────────────
+export async function buscarDirecciones(
+  texto: string,
+  sesgo?: { lat: number; lng: number },
+  limite = 5,
+  tiempoMaxMs = 4000,
+): Promise<{ lat: number; lng: number; etiqueta: string }[]> {
+  try {
+    await esperarCola();
+    const params = new URLSearchParams({
+      q: texto, format: 'jsonv2', countrycodes: 'pe', limit: String(limite),
+      addressdetails: '1', 'accept-language': 'es',
+    });
+    if (sesgo) {
+      const delta = 0.3;
+      params.set('viewbox', `${sesgo.lng - delta},${sesgo.lat + delta},${sesgo.lng + delta},${sesgo.lat - delta}`);
+      params.set('bounded', '0');
+    }
+    const resp = await fetchConTimeout(`https://nominatim.openstreetmap.org/search?${params.toString()}`, tiempoMaxMs);
+    if (!resp.ok) return [];
+    const datos = await resp.json() as NominatimSearchResult[];
+    return datos.map((r) => ({
+      lat: parseFloat(r.lat),
+      lng: parseFloat(r.lon),
+      etiqueta: r.display_name?.split(',').slice(0, 3).join(',').trim() ?? texto,
+    }));
+  } catch {
+    return [];
+  }
+}

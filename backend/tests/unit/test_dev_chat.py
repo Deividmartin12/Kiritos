@@ -1,5 +1,6 @@
 """Servidor WebSocket local (dev_chat): protocolo y conversaciones sobre sockets reales."""
 import asyncio
+import base64
 import json
 
 import pytest
@@ -18,8 +19,10 @@ from dev_chat import (
     construir_trama,
     leer_mensaje,
     leer_trama,
+    subir_foto,
 )
-from dev_simulados import preparar_entorno
+from dev_simulados import foto_de_prueba, preparar_entorno
+from functions.chat_ws.fotos import MAX_BYTES as MAX_FOTO
 
 MASCARA = b"\x37\xfa\x21\x3d"
 
@@ -409,3 +412,176 @@ def test_el_chat_por_websocket_usa_el_mismo_repositorio_que_la_lambda(servicios)
     registro = repo.obtener("ana", datetime.now(UTC))
     assert registro.conversacion.descripcion == "Hay agua acumulada en la calle"
     assert json.dumps(registro.conversacion.paso) == '"ubicacion"'
+
+
+# --- Subida local de fotos (imita el POST prefirmado a S3) --------------------------------------
+
+ORIGEN_WEB = "http://localhost:5173"
+
+
+async def _hasta_la_url_de_subida(servidor, identidad="ana") -> tuple[ClienteWS, dict]:
+    """Descripcion y ubicacion enviadas; devuelve el cliente y el mensaje `url_subida`."""
+    cliente = await ClienteWS.conectar(servidor.puerto, f"/?identidad={identidad}")
+    await cliente.enviar({"tipo": "texto", "texto": "Hay agua acumulada en la calle"})
+    await cliente.recibir_n(1)
+    await cliente.enviar({"tipo": "ubicacion", "lat": -12.0464, "lon": -77.0428, "origen": "gps"})
+    await cliente.recibir_n(1)
+    await cliente.enviar({"tipo": "pedir_url_foto", "content_type": "image/jpeg"})
+    [url] = await cliente.recibir_n(1)
+    return cliente, url
+
+
+def existe(servicios, clave: str) -> bool:
+    try:
+        servicios["s3"].head_object(Bucket="fotos-ws", Key=clave)
+        return True
+    except Exception:  # noqa: BLE001 - moto responde 404 como ClientError
+        return False
+
+
+def test_la_url_de_subida_apunta_al_servidor_local(servicios):
+    async def escenario(servidor):
+        cliente, url = await _hasta_la_url_de_subida(servidor)
+        await cliente.cerrar()
+        return url
+
+    url = con_servidor(servicios, escenario)
+    assert url["tipo"] == "url_subida"
+    assert url["url"].startswith("http://127.0.0.1:") and url["url"].endswith("/subir")
+    assert {"key", "Content-Type", "policy"} <= set(url["campos"])  # Mismos campos que S3
+
+
+def test_subir_la_foto_por_http_la_guarda_y_el_chat_la_acepta(servicios):
+    async def escenario(servidor):
+        cliente, url = await _hasta_la_url_de_subida(servidor)
+        estado, cabeceras = await subir_foto(
+            url["url"], url["campos"], foto_de_prueba("inundacion"), origen=ORIGEN_WEB
+        )
+        await cliente.enviar({"tipo": "foto_subida", "foto_key": url["foto_key"]})
+        respuestas = await cliente.recibir_n(2)
+        await cliente.cerrar()
+        return url, estado, cabeceras, respuestas
+
+    url, estado, cabeceras, respuestas = con_servidor(servicios, escenario)
+    assert estado == 204
+    assert cabeceras["access-control-allow-origin"] == ORIGEN_WEB  # Sin esto el navegador no la acepta
+    objeto = servicios["s3"].get_object(Bucket="fotos-ws", Key=url["foto_key"])
+    assert objeto["ContentType"] == "image/jpeg"
+    assert objeto["Body"].read() == foto_de_prueba("inundacion")
+    revisando, resumen = respuestas
+    assert revisando["paso"] == "clasificando"
+    assert resumen["tipo"] == "resumen" and "Foto: sí" in resumen["texto"]
+
+
+def test_la_foto_conserva_exactamente_sus_bytes(servicios):
+    contenido = b"\xff\xd8\xff" + bytes(range(256)) * 20 + b"\r\n--limite\r\n\r\n" + b"\x00\r\n" * 50
+
+    async def escenario(servidor):
+        cliente, url = await _hasta_la_url_de_subida(servidor)
+        estado, _ = await subir_foto(url["url"], url["campos"], contenido)
+        await cliente.cerrar()
+        return url, estado
+
+    url, estado = con_servidor(servicios, escenario)
+    assert estado == 204
+    assert servicios["s3"].get_object(Bucket="fotos-ws", Key=url["foto_key"])["Body"].read() == contenido
+
+
+def _vencida(campos: dict) -> dict:
+    politica = json.loads(base64.b64decode(campos["policy"]))
+    politica["expiration"] = "2020-01-01T00:00:00Z"
+    return campos | {"policy": base64.b64encode(json.dumps(politica).encode()).decode()}
+
+
+@pytest.mark.parametrize(
+    ("manipulacion", "contenido"),
+    [
+        ("tipo distinto al firmado", None),
+        ("otra clave", None),
+        ("clave fuera de fotos/", None),
+        ("sin politica", None),
+        ("politica vencida", None),
+        ("foto demasiado grande", b"\xff\xd8\xff" + b"0" * (MAX_FOTO + 1)),
+    ],
+)
+def test_un_formulario_manipulado_se_rechaza_como_lo_haria_s3(servicios, manipulacion, contenido):
+    async def escenario(servidor):
+        cliente, url = await _hasta_la_url_de_subida(servidor)
+        campos = dict(url["campos"])
+        if manipulacion == "tipo distinto al firmado":
+            campos["Content-Type"] = "image/png"
+        elif manipulacion == "otra clave":
+            campos["key"] = "fotos/" + "0" * 32 + "/" + "1" * 32 + ".jpg"
+        elif manipulacion == "clave fuera de fotos/":
+            campos["key"] = "secretos/otra-cosa.jpg"
+        elif manipulacion == "sin politica":
+            del campos["policy"]
+        elif manipulacion == "politica vencida":
+            campos = _vencida(campos)
+        estado, _ = await subir_foto(url["url"], campos, contenido or foto_de_prueba("atoro"))
+        await cliente.cerrar()
+        return url, campos, estado
+
+    url, campos, estado = con_servidor(servicios, escenario)
+    assert estado == 403
+    assert not existe(servicios, campos.get("key", "")) and not existe(servicios, url["foto_key"])
+
+
+def test_una_subida_desde_un_origen_ajeno_se_rechaza(servicios):
+    async def escenario(servidor):
+        cliente, url = await _hasta_la_url_de_subida(servidor)
+        resultado = await subir_foto(
+            url["url"], url["campos"], foto_de_prueba(), origen="https://sitio-ajeno.example"
+        )
+        await cliente.cerrar()
+        return url, resultado
+
+    url, (estado, cabeceras) = con_servidor(servicios, escenario)
+    assert estado == 403 and "access-control-allow-origin" not in cabeceras
+    assert not existe(servicios, url["foto_key"])
+
+
+def test_el_preflight_de_cors_se_responde(servicios):
+    async def escenario(servidor):
+        lector, escritor = await asyncio.open_connection("127.0.0.1", servidor.puerto)
+        escritor.write(
+            f"OPTIONS /subir HTTP/1.1\r\nHost: x\r\nOrigin: {ORIGEN_WEB}\r\n"
+            "Access-Control-Request-Method: POST\r\n\r\n".encode()
+        )
+        respuesta = await asyncio.wait_for(lector.read(500), 5)
+        escritor.close()
+        return respuesta.decode().lower()
+
+    respuesta = con_servidor(servicios, escenario)
+    assert respuesta.startswith("http/1.1 204")
+    assert f"access-control-allow-origin: {ORIGEN_WEB}".lower() in respuesta
+
+
+@pytest.mark.parametrize("cabecera", ["", "Content-Length: 0\r\n", "Content-Length: abc\r\n"])
+def test_una_subida_sin_largo_valido_recibe_400(servicios, cabecera):
+    async def escenario(servidor):
+        lector, escritor = await asyncio.open_connection("127.0.0.1", servidor.puerto)
+        escritor.write(
+            f"POST /subir HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=x\r\n{cabecera}\r\n".encode()
+        )
+        respuesta = await asyncio.wait_for(lector.read(200), 5)
+        escritor.close()
+        return respuesta
+
+    assert con_servidor(servicios, escenario).startswith(b"HTTP/1.1 400")
+
+
+def test_un_cuerpo_que_no_es_multipart_se_rechaza(servicios):
+    async def escenario(servidor):
+        lector, escritor = await asyncio.open_connection("127.0.0.1", servidor.puerto)
+        cuerpo = b'{"key": "fotos/x"}'
+        escritor.write(
+            b"POST /subir HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n"
+            + f"Content-Length: {len(cuerpo)}\r\n\r\n".encode()
+            + cuerpo
+        )
+        respuesta = await asyncio.wait_for(lector.read(300), 5)
+        escritor.close()
+        return respuesta
+
+    assert con_servidor(servicios, escenario).startswith(b"HTTP/1.1 403")

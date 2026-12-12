@@ -32,8 +32,8 @@ def saludo() -> Bot:
 def pedir_ubicacion() -> PedirUbicacion:
     return PedirUbicacion(
         texto=(
-            "Gracias. Ahora necesito saber dónde ocurre. Comparte tu ubicación; si no puedes, "
-            "marca el punto en el mapa."
+            "Gracias. Ahora necesito saber dónde ocurre. Usa tu ubicación actual (o márcala en el mapa) y, si el "
+            "problema está en otra calle o esquina, escríbela después."
         ),
         permite_mapa=True,
     )
@@ -42,7 +42,7 @@ def pedir_ubicacion() -> PedirUbicacion:
 def ubicacion_obligatoria() -> PedirUbicacion:
     return PedirUbicacion(
         texto=(
-            "Necesito la ubicación para registrar el reporte. Comparte tu ubicación; si no "
+            "Necesito la ubicación para registrar el reporte. Usa tu ubicación actual; si no "
             "puedes o no quieres usar el GPS, marca el punto en el mapa."
         ),
         permite_mapa=True,
@@ -52,7 +52,10 @@ def ubicacion_obligatoria() -> PedirUbicacion:
 def pedir_descripcion_tras_ubicacion() -> Bot:
     return Bot(
         paso="inicio",
-        texto="Recibí la ubicación. Ahora cuéntame qué está ocurriendo con tus palabras.",
+        texto=(
+            "Recibí tu ubicación. Cuéntame qué está ocurriendo y, si el problema está en otra "
+            "calle o esquina, dime cuál."
+        ),
     )
 
 
@@ -90,7 +93,7 @@ def pedir_foto() -> Bot:
         paso="foto",
         texto=(
             "Si puedes hacerlo sin riesgo, una foto ayuda a atender más rápido. "
-            "Si no, puedes omitirla."
+            "Si no, puedes omitirla. Si el problema está en otra calle o esquina, escríbela."
         ),
         opciones=[Opcion(valor="omitir", etiqueta="Omitir")],
     )

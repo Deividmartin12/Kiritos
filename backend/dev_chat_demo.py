@@ -7,7 +7,7 @@ consulta la API publica para mostrar lo que veria el mapa.
 """
 import json
 
-from dev_chat import ClienteWS, ServidorChat, preparar_servicios
+from dev_chat import ClienteWS, ServidorChat, preparar_servicios, subir_foto
 from dev_simulados import foto_de_prueba
 
 MIRAFLORES = (-12.1219, -77.0297)  # Cerca de la incidencia de ejemplo inc-002 (un atoro)
@@ -49,7 +49,7 @@ def _gps(punto: tuple[float, float]) -> dict:
 
 async def ejecutar_demo() -> None:
     servicios = preparar_servicios()
-    modelo, s3 = servicios["bedrock"], servicios["s3"]
+    modelo = servicios["bedrock"]
     servidor = ServidorChat(servicios)
     await servidor.iniciar()
     ws = servidor.puerto
@@ -60,9 +60,9 @@ async def ejecutar_demo() -> None:
         await _decir(ana, _texto("Rejilla tapada en Av. Larco 345 y ya se está inundando la vereda"), quien="Ana")
         await _decir(ana, _gps(MIRAFLORES), quien="Ana")
         url = (await _decir(ana, {"tipo": "pedir_url_foto", "content_type": "image/jpeg"}, quien="Ana"))[0]
-        # El navegador haria un POST de formulario a S3. Con moto no hay HTTP: se sube directo.
-        print("      (el navegador subiría la foto con POST; aquí se simula contra el S3 simulado)")
-        s3.put_object(Bucket=servicios["fotos"]._bucket, Key=url["foto_key"], Body=foto_de_prueba("atoro"), ContentType="image/jpeg")
+        # Lo mismo que hace el navegador: un POST de formulario (aqui al endpoint local /subir)
+        estado, _ = await subir_foto(url["url"], url["campos"], foto_de_prueba("atoro"), origen="http://localhost:5173")
+        print(f"      (POST de la foto → HTTP {estado})")
         await _decir(ana, {"tipo": "foto_subida", "foto_key": url["foto_key"]}, quien="Ana", silencio=0.8)
         await _decir(ana, _texto("sí, es la misma"), quien="Ana")
         await _decir(ana, {"tipo": "accion", "valor": "confirmar"}, quien="Ana")

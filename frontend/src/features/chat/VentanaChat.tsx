@@ -10,6 +10,7 @@
  *   onActivarMarcadoMapa — callback para activar el modo "marcar en el mapa"
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { config } from '../../config';
 import type { MensajeChat, UbicacionChat } from '../../types';
 import SelectorFoto from './SelectorFoto';
 import SelectorUbicacion from './SelectorUbicacion';
@@ -28,6 +29,10 @@ export interface VentanaChatProps {
   sesgoBusqueda?: { lat: number; lng: number };
   /** Activa modo "marcar en el mapa" en el mapa principal */
   onActivarMarcadoMapa?: () => void;
+  /** Modo conectado: pulsar una respuesta rápida del asistente */
+  onElegirOpcion?: (valor: string, etiqueta: string) => void;
+  /** Modo conectado: mientras sea false se pide la ubicación antes de mostrar el chat */
+  ubicacionLista?: boolean;
 }
 
 // ─── Encabezado ──────────────────────────────────────────────────────────────
@@ -113,13 +118,13 @@ interface TarjetaUbicacionProps {
 
 function TarjetaUbicacion({ ubicacion, deshabilitada, onConfirmar, onCorregir }: TarjetaUbicacionProps) {
   const sinDireccion = !ubicacion.etiqueta && ubicacion.lat === 0 && ubicacion.lng === 0;
-  const soloCoords   = !ubicacion.etiqueta && (ubicacion.lat !== 0 || ubicacion.lng !== 0);
+  const soloCoords = !ubicacion.etiqueta && (ubicacion.lat !== 0 || ubicacion.lng !== 0);
 
   return (
     <div className="ubic-tarjeta" role="region" aria-label="Confirmación de ubicación">
       <div className="ubic-tarjeta-cabeza">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" />
         </svg>
         <span className="ubic-tarjeta-titulo">Ubicación recibida</span>
       </div>
@@ -160,14 +165,14 @@ function TarjetaUbicacion({ ubicacion, deshabilitada, onConfirmar, onCorregir }:
         <div className="ubic-tarjeta-acciones">
           <button type="button" className="ubic-btn-confirmar" onClick={onConfirmar} aria-label="Confirmar ubicación">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="20 6 9 17 4 12"/>
+              <polyline points="20 6 9 17 4 12" />
             </svg>
             Sí, es aquí
           </button>
           <button type="button" className="ubic-btn-corregir" onClick={onCorregir} aria-label="Corregir ubicación">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
             </svg>
             Corregir
           </button>
@@ -187,9 +192,19 @@ interface BurbujaProps {
   onConfirmarUbicacion?: (msgId: string) => void;
   onCorregirUbicacion?: (msgId: string) => void;
   ubicacionesConfirmadas: Set<string>;
+  /** Solo la última burbuja del asistente ofrece botones activos */
+  esUltima?: boolean;
+  deshabilitado?: boolean;
+  onElegirOpcion?: (valor: string, etiqueta: string) => void;
+  onUsarGps?: () => void;
+  onMarcarEnMapa?: () => void;
+  errorGps?: string | null;
 }
 
-function BurbujaMensaje({ msg, onConfirmarUbicacion, onCorregirUbicacion, ubicacionesConfirmadas }: BurbujaProps) {
+function BurbujaMensaje({
+  msg, onConfirmarUbicacion, onCorregirUbicacion, ubicacionesConfirmadas,
+  esUltima, deshabilitado, onElegirOpcion, onUsarGps, onMarcarEnMapa, errorGps,
+}: BurbujaProps) {
   const esKiritos = msg.remitente === 'kiritos';
 
   return (
@@ -204,7 +219,7 @@ function BurbujaMensaje({ msg, onConfirmarUbicacion, onCorregirUbicacion, ubicac
       )}
       <div className="burbuja-grupo">
         {/* Burbuja de texto / foto / ubicación */}
-        <div className={`burbuja ${esKiritos ? 'burbuja-asistente' : 'burbuja-ciudadano'}`}>
+        <div className={`burbuja ${esKiritos ? 'burbuja-asistente' : 'burbuja-ciudadano'}${msg.tono ? ` burbuja-${msg.tono}` : ''}`}>
           {msg.fotoUrl && (
             <div className="burbuja-foto">
               <img src={msg.fotoUrl} alt={msg.fotoNombre ?? 'Fotografía adjunta'} className="burbuja-foto-img" />
@@ -235,6 +250,28 @@ function BurbujaMensaje({ msg, onConfirmarUbicacion, onCorregirUbicacion, ubicac
         )}
 
         {msg.clasificacion && <TarjetaClasificacion msg={msg} />}
+        {esKiritos && esUltima && !deshabilitado && (msg.opciones?.length || msg.pideUbicacion) && (
+          <div className="chat-opciones" role="group" aria-label="Respuestas rápidas">
+            {msg.pideUbicacion && onUsarGps && (
+              <button type="button" className="chat-opcion chat-opcion-principal" onClick={onUsarGps}>
+                📍 Usar mi ubicación actual
+              </button>
+            )}
+            {msg.pideUbicacion && msg.permiteMapa && onMarcarEnMapa && (
+              <button type="button" className="chat-opcion chat-opcion-secundaria" onClick={onMarcarEnMapa}>
+                Marcar en el mapa
+              </button>
+            )}
+            {onElegirOpcion && msg.opciones?.map((o) => (
+              <button key={o.valor} type="button" className="chat-opcion" onClick={() => onElegirOpcion(o.valor, o.etiqueta)}>
+                {o.etiqueta}
+              </button>
+            ))}
+          </div>
+        )}
+        {esKiritos && esUltima && msg.pideUbicacion && errorGps && (
+          <p className="chat-opciones-error" role="alert">{errorGps}</p>
+        )}
         <time className={`burbuja-hora ${esKiritos ? 'hora-izquierda' : 'hora-derecha'}`} dateTime={msg.timestamp.toISOString()}>
           {formatearHora(msg.timestamp)}
         </time>
@@ -273,7 +310,7 @@ interface CampoEscrituraProps {
 function CampoEscritura({
   onEnviar, deshabilitado, inputRef, sesgoBusqueda, onActivarMarcadoMapa, onUbicacionPendiente,
 }: CampoEscrituraProps) {
-  const [texto, setTexto]           = useState('');
+  const [texto, setTexto] = useState('');
   const [fotoPrevia, setFotoPrevia] = useState<string | null>(null);
   const [fotoNombre, setFotoNombre] = useState<string | null>(null);
   const [mostrarSelector, setMostrarSelector] = useState(false);
@@ -349,7 +386,7 @@ function CampoEscritura({
               fotoPrevia={null}
               fotoNombre={null}
               onSeleccionar={(url, nombre) => { setFotoPrevia(url); setFotoNombre(nombre); }}
-              onQuitar={() => {}}
+              onQuitar={() => { }}
             />
           )}
 
@@ -363,14 +400,14 @@ function CampoEscritura({
             title="Indicar dónde ocurre la emergencia"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" /><circle cx="12" cy="10" r="3" />
             </svg>
           </button>
 
           <textarea
             ref={textareaRef}
             className="campo-textarea"
-            placeholder="Escribe tu mensaje… (Enter envía, Shift+Enter nueva línea)"
+            placeholder="Escribe tu mensaje"
             value={texto}
             onChange={handleTextoChange}
             onKeyDown={handleKeyDown}
@@ -388,7 +425,7 @@ function CampoEscritura({
             title="Enviar"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              <line x1="22" y1="2" x2="11" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
             </svg>
           </button>
         </div>
@@ -399,20 +436,37 @@ function CampoEscritura({
 
 // ─── Ventana principal ────────────────────────────────────────────────────────
 
-export default function VentanaChat({
+/** Con props externas (PanelChat) solo dibuja; sin ellas (página Reportar) crea su propio chat. */
+export default function VentanaChat(props: VentanaChatProps = {}) {
+  if (props.mensajes && props.onEnviarMensaje) return <VistaChat {...props} />;
+  return <VentanaChatPropia {...props} />;
+}
+
+function VentanaChatPropia(props: VentanaChatProps) {
+  const chat = useChat();
+  return (
+    <VistaChat
+      {...props}
+      mensajes={chat.mensajes}
+      esperando={chat.esperando}
+      onEnviarMensaje={chat.enviarMensaje}
+      onElegirOpcion={chat.elegirOpcion}
+      ubicacionLista={chat.ubicacionLista}
+    />
+  );
+}
+
+function VistaChat({
   embebido,
-  mensajes: mensajesExt,
-  esperando: esperandoExt,
-  onEnviarMensaje,
+  mensajes = [],
+  esperando = false,
+  onEnviarMensaje: enviarMensaje = () => { },
   inputRef,
   sesgoBusqueda,
   onActivarMarcadoMapa,
-}: VentanaChatProps = {}) {
-  const interno = useChat();
-
-  const mensajes      = mensajesExt  ?? interno.mensajes;
-  const esperando     = esperandoExt ?? interno.esperando;
-  const enviarMensaje = onEnviarMensaje ?? interno.enviarMensaje;
+  onElegirOpcion,
+  ubicacionLista,
+}: VentanaChatProps) {
 
   // Set de IDs de burbujas de ubicación ya confirmadas (deshabilita botones)
   const [ubicacionesConfirmadas, setUbicacionesConfirmadas] = useState<Set<string>>(new Set());
@@ -425,6 +479,25 @@ export default function VentanaChat({
   }, []);
   useEffect(() => { scrollAlFinal(); }, [mensajes, esperando, scrollAlFinal]);
 
+  // GPS en un toque: sin pasar por el selector ni el mapa.
+  const [errorGps, setErrorGps] = useState<string | null>(null);
+  function usarGps() {
+    setErrorGps(null);
+    if (!navigator.geolocation) { setErrorGps('Tu navegador no permite obtener la ubicación.'); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => enviarMensaje({
+        ubicacion: {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          precision: Math.round(pos.coords.accuracy),
+          etiqueta: 'Mi ubicación actual',
+          fuente: 'gps',
+        },
+      }),
+      () => setErrorGps('No pude obtener tu ubicación. Revisa el permiso del navegador o márcala en el mapa.'),
+      { enableHighAccuracy: true, timeout: 10_000 },
+    );
+  }
   function confirmarUbicacion(msgId: string) {
     setUbicacionesConfirmadas(prev => new Set([...prev, msgId]));
   }
@@ -438,13 +511,29 @@ export default function VentanaChat({
     <div className={`ventana-chat${embebido ? ' ventana-chat-embebida' : ''}`}>
       {!embebido && <Encabezado />}
 
+      {ubicacionLista === false ? (
+        <SelectorUbicacion
+          obligatorio
+          sesgoBusqueda={sesgoBusqueda}
+          onConfirmar={(u) => enviarMensaje({ ubicacion: u })}
+          onCancelar={() => {}}
+          onActivarMarcadoMapa={onActivarMarcadoMapa}
+        />
+      ) : (
+        <>
       <main className="chat-mensajes" aria-label="Conversación" aria-live="polite">
-        {mensajes.map((msg) => (
+        {mensajes.map((msg, i) => (
           <BurbujaMensaje
             key={msg.id}
             msg={msg}
-            onConfirmarUbicacion={confirmarUbicacion}
-            onCorregirUbicacion={corregirUbicacion}
+            esUltima={i === mensajes.length - 1}
+            deshabilitado={esperando}
+            onElegirOpcion={onElegirOpcion}
+            onUsarGps={usarGps}
+            onMarcarEnMapa={onActivarMarcadoMapa}
+            errorGps={errorGps}
+            onConfirmarUbicacion={config.wsUrl ? undefined : confirmarUbicacion}
+            onCorregirUbicacion={config.wsUrl ? undefined : corregirUbicacion}
             ubicacionesConfirmadas={ubicacionesConfirmadas}
           />
         ))}
@@ -463,6 +552,8 @@ export default function VentanaChat({
           setReabrirSelector(false);
         }}
       />
+        </>
+      )}
 
       {/* Reabrir selector cuando el usuario pide corregir */}
       {reabrirSelector && (

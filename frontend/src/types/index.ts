@@ -70,6 +70,13 @@ export interface MensajeChat {
   fotoNombre?: string;
   ubicacion?: UbicacionChat;
   clasificacion?: Clasificacion;
+  /** Respuestas rápidas que ofrece el asistente (modo conectado). */
+  opciones?: { valor: string; etiqueta: string }[];
+  /** El asistente espera que el ciudadano comparta su ubicación. */
+  pideUbicacion?: boolean;
+  /** Con `pideUbicacion`: el servidor admite que se marque el punto en el mapa. */
+  permiteMapa?: boolean;
+  tono?: 'error' | 'exito' | 'resumen';
   timestamp:  Date;
 }
 
