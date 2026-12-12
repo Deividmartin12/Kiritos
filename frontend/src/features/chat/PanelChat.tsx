@@ -46,6 +46,11 @@ export interface PanelChatProps {
   abierto?: boolean;
   onAbrir?: () => void;
   onCerrar?: () => void;
+  /** Activa en el mapa el modo "marcar punto" (el padre cierra el panel). */
+  onActivarMarcadoMapa?: () => void;
+  /** Punto elegido en el mapa: se envía al chat y luego se avisa para limpiarlo. */
+  ubicacionMarcada?: UbicacionChat | null;
+  onUbicacionMarcadaUsada?: () => void;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -105,6 +110,9 @@ export default function PanelChat({
   abierto: abiertoExt,
   onAbrir,
   onCerrar,
+  onActivarMarcadoMapa,
+  ubicacionMarcada,
+  onUbicacionMarcadaUsada,
 }: PanelChatProps) {
   // Estado interno (sincronizado con props externas cuando se proveen)
   const [abiertoInt, setAbiertoInt] = useState(false);
@@ -138,6 +146,14 @@ export default function PanelChat({
     : conexion === 'reconectando' ? 'Reconectando…'
     : conexion === 'cerrado' ? 'Sin conexión'
     : 'En línea';
+  // Punto marcado en el mapa: se manda al chat una sola vez.
+  const marcadaEnviada = useRef<UbicacionChat | null>(null);
+  useEffect(() => {
+    if (!ubicacionMarcada || marcadaEnviada.current === ubicacionMarcada) return;
+    marcadaEnviada.current = ubicacionMarcada;
+    enviarMensaje({ ubicacion: ubicacionMarcada });
+    onUbicacionMarcadaUsada?.();
+  }, [ubicacionMarcada, enviarMensaje, onUbicacionMarcadaUsada]);
   // Badge: conversación iniciada (más de 1 mensaje = usuario escribió algo)
   const hayActividad = mensajes.some((m) => m.remitente === 'ciudadano');
 
@@ -333,6 +349,7 @@ export default function PanelChat({
               esperando={esperando}
               onEnviarMensaje={enviarMensaje}
               onElegirOpcion={elegirOpcion}
+              onActivarMarcadoMapa={onActivarMarcadoMapa}
               inputRef={inputRef}
             />
           </div>

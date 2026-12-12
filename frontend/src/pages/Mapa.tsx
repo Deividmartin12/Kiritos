@@ -252,6 +252,8 @@ export default function Mapa() {
   const [buscando,  setBuscando]  = useState(false);
   const [errorUbic, setErrorUbic] = useState<string | null>(null);
   const [panelAbierto, setPanelAbierto] = useState(false);
+  const [marcando, setMarcando] = useState(false);
+  const [marcada, setMarcada] = useState<UbicacionChat | null>(null);
   const [pinTemporal, setPinTemporal] = useState<{ lat: number; lng: number; etiqueta?: string } | null>(null);
 
   function localizar() {
@@ -296,18 +298,33 @@ export default function Mapa() {
             cargando={cargando}
             seleccionada={sel}
             onSeleccionar={setSel}
+            modoMarcado={marcando}
+            onMarcar={(lat, lng) => {
+              setMarcando(false);
+              setMarcada({ lat, lng, fuente: 'mapa' });
+              setPanelAbierto(true);
+            }}
             ubicacionUsuario={
               pinTemporal
                 ? { lat: pinTemporal.lat, lon: pinTemporal.lng }
                 : ubicacion
             }
           />
+          {marcando && (
+            <div className="mapa-aviso-marcado" role="status">
+              Toca el mapa donde ocurre la emergencia
+              <button type="button" onClick={() => { setMarcando(false); setPanelAbierto(true); }}>Cancelar</button>
+            </div>
+          )}
         </div>
       </div>
       <PanelChat
         abierto={panelAbierto}
         onAbrir={() => setPanelAbierto(true)}
         onCerrar={() => setPanelAbierto(false)}
+        onActivarMarcadoMapa={() => { setPanelAbierto(false); setMarcando(true); }}
+        ubicacionMarcada={marcada}
+        onUbicacionMarcadaUsada={() => setMarcada(null)}
         onUbicacionCompartida={(u: UbicacionChat) => {
           setPinTemporal({ lat: u.lat, lng: u.lng, etiqueta: u.etiqueta });
         }}

@@ -91,14 +91,19 @@ interface Props {
   onVerDetalle?: (inc: Incidencia) => void;
   /** Ubicación de la persona (mapa ciudadano): se marca y se centra el mapa en ella. */
   ubicacionUsuario?: { lat: number; lon: number } | null;
+  /** Modo "marcar en el mapa": el siguiente clic elige un punto y se avisa por `onMarcar`. */
+  modoMarcado?: boolean;
+  onMarcar?: (lat: number, lon: number) => void;
 }
 
-export default function MapaIncidencias({ incidencias, cargando, seleccionada, onSeleccionar, onVerDetalle, ubicacionUsuario }: Props) {
+export default function MapaIncidencias({ incidencias, cargando, seleccionada, onSeleccionar, onVerDetalle, ubicacionUsuario, modoMarcado, onMarcar }: Props) {
   const divRef    = useRef<HTMLDivElement>(null);
   const mapaRef   = useRef<maplibregl.Map | null>(null);
   const popupRef  = useRef<maplibregl.Popup | null>(null);
   const verDetalleRef = useRef(onVerDetalle);
   useEffect(() => { verDetalleRef.current = onVerDetalle; });
+  const marcandoRef = useRef(false);
+  useEffect(() => { marcandoRef.current = !!modoMarcado; }, [modoMarcado]);
   const [listo,   setListo]   = useState(false);
   const [cargandoPines, setCargandoPines] = useState(false);
 
@@ -336,6 +341,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
 
     // ── Eventos de interacción ────────────────────────────────────────────
     const handleClic = (e: maplibregl.MapMouseEvent & { features?: maplibregl.MapGeoJSONFeature[] }) => {
+      if (marcandoRef.current) return; // al marcar, un clic sobre un pin elige el punto, no abre su popup
       const f = e.features?.[0];
       if (!f) return;
       const props = f.properties as PropsPunto;
@@ -416,6 +422,16 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
     };
   }, [incidencias, listo, cargandoPines, onSeleccionar]);
 
+  // ── Modo marcar en el mapa ────────────────────────────────────────────────
+  useEffect(() => {
+    const mapa = mapaRef.current;
+    if (!mapa || !listo || !modoMarcado || !onMarcar) return;
+    popupRef.current?.remove();
+    const alClic = (e: maplibregl.MapMouseEvent) => onMarcar(e.lngLat.lat, e.lngLat.lng);
+    mapa.on('click', alClic);
+    return () => { mapa.off('click', alClic); };
+  }, [modoMarcado, onMarcar, listo]);
+
   // ── Volar a incidencia seleccionada desde panel ───────────────────────────
   useEffect(() => {
     const mapa = mapaRef.current;
@@ -441,7 +457,7 @@ export default function MapaIncidencias({ incidencias, cargando, seleccionada, o
   }, [ubicacionUsuario, listo]);
 
   return (
-    <div className="mapa-contenedor">
+    <div className={`mapa-contenedor${modoMarcado ? ' mapa-marcando' : ''}`}>
       <div ref={divRef} className="mapa-lienzo" />
       {(cargando || cargandoPines) && (
         <div className="mapa-overlay-cargando">
