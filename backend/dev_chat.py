@@ -12,6 +12,9 @@ en el mapa.
 SOLO PARA DESARROLLO:
 - Escucha solo en 127.0.0.1 y rechaza orígenes que no sean locales.
 - La identidad la elige quien conecta (`?identidad=ana&tipo=cuenta`). En AWS la fija el authorizer.
+- El panel se conecta con `?canal=panel` y se le trata como trabajador de la municipalidad (igual que `dev_server`). Un
+  hilo lee el Stream simulado de `Incidencias` y le envia los avisos con la logica de la Lambda
+  Notificar (`functions/notificar_stream`).
 - La subida de la foto no pasa por HTTP: moto no es un servidor. El cliente de demostracion la
   hace directamente contra el S3 simulado.
 - El WebSocket esta escrito con la libreria estandar (RFC 6455, solo texto): no sirve para
@@ -26,6 +29,7 @@ import os
 import re
 import secrets
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -37,6 +41,8 @@ from common import config
 from functions.chat_ws.fotos import MAX_BYTES as MAX_FOTO
 from functions.chat_ws.handler import construir_dependencias, procesar
 from functions.chat_ws.mensajes import MensajeServidor, serializar
+from functions.notificar_stream import handler as notificar
+from functions.notificar_stream.panel import CANAL_PANEL
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"  # Constante del protocolo WebSocket (RFC 6455)
 MAX_CARGA = 64 * 1024
@@ -185,6 +191,7 @@ class ServidorChat:
         self._bucle: asyncio.AbstractEventLoop | None = None
         self._escritores: dict[str, asyncio.StreamWriter] = {}
         self._cerrojo = threading.Lock()  # Moto no esta pensado para uso concurrente
+        self._avisos_activos = threading.Event()
 
     async def iniciar(self) -> None:
         self._bucle = asyncio.get_running_loop()
@@ -196,6 +203,7 @@ class ServidorChat:
         }
 
     async def detener(self) -> None:
+        self._avisos_activos.clear()
         if self._servidor:
             self._servidor.close()
         for escritor in list(self._escritores.values()):
@@ -210,6 +218,14 @@ class ServidorChat:
         assert self._bucle is not None
         self._bucle.call_soon_threadsafe(self._escribir, conexion_id, texto)
 
+    def _enviar_texto(self, conexion_id: str, texto: str) -> bool:
+        """Como `post_to_connection`: False si la conexion ya no existe."""
+        if conexion_id not in self._escritores:
+            return False
+        assert self._bucle is not None
+        self._bucle.call_soon_threadsafe(self._escribir, conexion_id, texto.encode())
+        return True
+
     def _escribir(self, conexion_id: str, texto: bytes) -> None:
         escritor = self._escritores.get(conexion_id)
         if escritor and not escritor.is_closing():
@@ -221,7 +237,49 @@ class ServidorChat:
         with self._cerrojo:
             return procesar(evento, construir_dependencias(self._servicios, self._enviar))
 
-    async def _evento(self, ruta: str, conexion_id: str, contexto: dict, cuerpo: str | None = None):
+    # -- avisos al panel (Stream simulado de Incidencias) -------------------------------------
+    def iniciar_avisos(self, intervalo: float = 1.0) -> threading.Thread:
+        """Lee el Stream de `Incidencias` en un hilo y avisa a los paneles conectados."""
+        dynamodb = self._servicios["dynamodb"]
+        arn = dynamodb.Table(config.tabla_incidencias()).latest_stream_arn
+        import boto3
+
+        cliente = boto3.client("dynamodbstreams", region_name=dynamodb.meta.client.meta.region_name)
+        deps = notificar.Dependencias(
+            conexiones=construir_dependencias(self._servicios, self._enviar).panel.conexiones,
+            enviar=self._enviar_texto,
+        )
+        with self._cerrojo:
+            iteradores = [
+                cliente.get_shard_iterator(
+                    StreamArn=arn, ShardId=fragmento["ShardId"], ShardIteratorType="LATEST"
+                )["ShardIterator"]
+                for fragmento in cliente.describe_stream(StreamArn=arn)["StreamDescription"]["Shards"]
+            ]
+        self._avisos_activos.set()
+
+        def leer() -> None:
+            while self._avisos_activos.is_set():
+                for i, iterador in enumerate(iteradores):
+                    with self._cerrojo:
+                        respuesta = cliente.get_records(ShardIterator=iterador)
+                        iteradores[i] = respuesta["NextShardIterator"]
+                        if respuesta["Records"]:
+                            notificar.procesar({"Records": respuesta["Records"]}, deps)
+                time.sleep(intervalo)
+
+        hilo = threading.Thread(target=leer, name="avisos-panel", daemon=True)
+        hilo.start()
+        return hilo
+
+    async def _evento(
+        self,
+        ruta: str,
+        conexion_id: str,
+        contexto: dict,
+        cuerpo: str | None = None,
+        consulta: dict[str, str] | None = None,
+    ):
         evento = {
             "requestContext": {
                 "routeKey": ruta,
@@ -232,6 +290,8 @@ class ServidorChat:
             },
             "body": cuerpo,
         }
+        if consulta:
+            evento["queryStringParameters"] = consulta
         assert self._bucle is not None
         return await self._bucle.run_in_executor(None, self._ejecutar, evento)
 
@@ -240,11 +300,12 @@ class ServidorChat:
     async def _atender(self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
         conexion_id = uuid.uuid4().hex[:12]
         try:
-            contexto = await self._abrir(lector, escritor)
+            contexto = await self._handshake(lector, escritor)
             if contexto is None:
                 return
+            contexto, consulta = aceptada
             self._escritores[conexion_id] = escritor
-            if (await self._evento("$connect", conexion_id, contexto))["statusCode"] != 200:
+            if (await self._evento("$connect", conexion_id, contexto, consulta=consulta))["statusCode"] != 200:
                 escritor.write(construir_trama(CIERRE, (1008).to_bytes(2, "big")))
                 return
             while (texto := await leer_mensaje(lector, escritor, exigir_mascara=True)) is not None:
@@ -263,17 +324,6 @@ class ServidorChat:
 
     async def _abrir(
         self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter
-    ) -> dict[str, str] | None:
-        """Atiende la peticion inicial: la subida de una foto (HTTP) o el handshake del WebSocket."""
-        linea, cab = await _leer_cabecera(lector)
-        partes = linea.split(" ")
-        if len(partes) == 3 and partes[0] in ("POST", "OPTIONS") and urlsplit(partes[1]).path == "/subir":
-            await self._subida(lector, escritor, partes[0], cab)
-            return None
-        return await self._handshake(escritor, partes, cab)
-
-    async def _handshake(
-        self, escritor: asyncio.StreamWriter, partes: list[str], cab: dict[str, str]
     ) -> dict[str, str] | None:
         """Valida la peticion de upgrade. Devuelve el contexto del authorizer, o None si se rechazo."""
 
@@ -299,7 +349,8 @@ class ServidorChat:
         consulta = parse_qs(urlsplit(partes[1]).query)
         identidad = consulta.get("identidad", [f"local-{uuid.uuid4().hex[:8]}"])[0]
         tipo = consulta.get("tipo", ["invitado"])[0]
-        if not _IDENTIDAD.match(identidad) or tipo not in ("invitado", "cuenta"):
+        canal = consulta.get("canal", [""])[0]
+        if not _IDENTIDAD.match(identidad) or tipo not in ("invitado", "cuenta") or canal not in ("", "chat", CANAL_PANEL):
             await rechazar("400 Bad Request")
             return None
         escritor.write(
@@ -309,7 +360,10 @@ class ServidorChat:
             ).encode()
         )
         await escritor.drain()
-        return {"sub": identidad, "tipo_identidad": tipo}
+        contexto = {"sub": identidad, "tipo_identidad": tipo}
+        if canal == CANAL_PANEL:  # En local todos son de la municipalidad (como en dev_server)
+            contexto |= {"canal": CANAL_PANEL, "grupos": "municipalidad"}
+        return contexto, ({"canal": canal} if canal else {})
 
     # -- subida de fotos (imita el POST prefirmado a S3) -----------------------------------------
 
@@ -612,6 +666,7 @@ async def _servir(args: argparse.Namespace) -> None:
     servicios = preparar_servicios(args.bedrock_real, args.lugares_real)
     servidor = ServidorChat(servicios, puerto=args.puerto_ws)
     await servidor.iniciar()
+    servidor.iniciar_avisos()
     print(f"Chat:  ws://127.0.0.1:{servidor.puerto}/?identidad=ana&tipo=invitado")
     print("Lugares: Amazon Location REAL (con costo)." if args.lugares_real else "Lugares: simulados.")
     if args.bedrock_real:

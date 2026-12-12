@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { hayCognito } from '../config';
 import CodigoQR from '../features/auth/CodigoQR';
-import { INICIO_POR_ROL, useAuth, type ResultadoLogin } from '../features/auth/contextoAuth';
+import { RUTA_GESTION, useAuth, type ResultadoLogin } from '../features/auth/contextoAuth';
 import './login.css';
 
 const CLAVE_MINIMA = 12;
@@ -10,16 +10,13 @@ const CLAVE_MINIMA = 12;
 type Pendiente = Exclude<ResultadoLogin, { paso: 'listo' }>;
 
 /**
- * Inicio de sesion del personal (operador o gerente) con Cognito.
+ * Inicio de sesion de los trabajadores de la municipalidad con Cognito.
  * Pasos: correo y clave → (cuenta nueva: elegir clave y registrar la app autenticadora) →
- * codigo de la app autenticadora → validacion del rol → pantalla del rol.
+ * codigo de la app autenticadora → validacion del grupo `municipalidad` → gestión.
  */
 export default function Login() {
   const { sesion, iniciarSesion, responderPaso } = useAuth();
   const navigate = useNavigate();
-  // Rol elegido en el menú de la portada (?rol=operador|gerente). Sin él, entra con el rol de su cuenta.
-  const [params] = useSearchParams();
-  const rolPedido = params.get('rol') === 'gerente' ? 'gerente' : params.get('rol') === 'operador' ? 'operador' : null;
   const [correo, setCorreo] = useState('');
   const [clave, setClave] = useState('');
   const [repetida, setRepetida] = useState('');
@@ -29,7 +26,7 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
-  if (sesion?.rol) return <Navigate to={INICIO_POR_ROL[sesion.rol]} replace />;
+  if (sesion?.esPersonal) return <Navigate to={RUTA_GESTION} replace />;
 
   async function enviar(e: FormEvent) {
     e.preventDefault();
@@ -44,9 +41,7 @@ export default function Login() {
         ? await iniciarSesion(correo.trim(), clave)
         : await responderPaso(pendiente.paso === 'nueva_clave' ? clave : codigo.trim());
       if (r.paso === 'listo') {
-        // Elegir "Operador" lleva a la gestión (también al gerente). La cuenta manda: un operador que
-        // elige "Gerente" entra a su propia pantalla; la ruta del gerente igual está protegida.
-        navigate(INICIO_POR_ROL[rolPedido === 'operador' ? 'operador' : r.rol], { replace: true });
+        navigate(RUTA_GESTION, { replace: true });
       } else {
         setPendiente(r);
         setCodigo('');
@@ -68,7 +63,7 @@ export default function Login() {
 
   const paso = pendiente?.paso ?? 'credenciales';
   const titulo = {
-    credenciales: rolPedido === 'gerente' ? 'Acceso gerente' : rolPedido === 'operador' ? 'Acceso operador' : 'Acceso municipalidad',
+    credenciales: 'Acceso municipalidad',
     nueva_clave: 'Elige tu clave',
     configurar_totp: 'Activa la verificación',
     codigo: 'Verificación en dos pasos',
@@ -106,7 +101,7 @@ export default function Login() {
         {paso === 'credenciales' && (
           <>
             <p className="lg-texto">
-              {rolPedido ? 'Ingresa con tu cuenta de la municipalidad.' : 'Solo para personal de la municipalidad (operador o gerente).'}
+              Ingresa con tu cuenta de trabajador de la municipalidad.
             </p>
             <label className="lg-campo">
               <span className="lg-etiqueta">Correo</span>
@@ -185,14 +180,6 @@ export default function Login() {
           ) : (
             <>
               <Link to="/">← Volver al mapa</Link>
-              {rolPedido && (
-                <>
-                  {' · '}
-                  <Link to={`/municipalidad/login?rol=${rolPedido === 'gerente' ? 'operador' : 'gerente'}`} replace>
-                    {rolPedido === 'gerente' ? 'Soy operador' : 'Soy gerente'}
-                  </Link>
-                </>
-              )}
             </>
           )}
         </p>

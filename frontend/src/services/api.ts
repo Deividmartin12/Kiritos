@@ -1,6 +1,6 @@
 /** Cliente HTTP de la API REST. Rutas: /publico (abierta), /admin (grupo municipalidad). */
 import { config, hayCognito } from '../config';
-import type { EstadoIncidencia, Incidencia, Operador, PrioridadNivel, Reporte } from '../types';
+import type { EstadoIncidencia, Incidencia, PrioridadNivel, Reporte } from '../types';
 import { leerToken } from './cognito';
 
 export class ErrorApi extends Error {
@@ -52,10 +52,6 @@ export interface DetalleIncidencia {
   reportes: Reporte[];
 }
 
-const rutaOperador = (correo: string) => `/gerente/operadores/${encodeURIComponent(correo)}`;
-
-const sesgo = (s?: { lat: number; lng: number }) => (s ? `&lat=${s.lat}&lon=${s.lng}` : '');
-
 export const api = {
   // ── Lugares (Amazon Location Service, a través del backend) ──
   buscarLugares: (texto: string, cerca?: { lat: number; lng: number }) =>
@@ -70,14 +66,4 @@ export const api = {
     pedir<DetalleIncidencia>('GET', `/admin/incidencias/${encodeURIComponent(id)}`, undefined, true),
   actualizarIncidencia: (id: string, cambios: { estado?: EstadoIncidencia; prioridad?: PrioridadNivel }) =>
     pedir<Incidencia>('PATCH', `/admin/incidencias/${encodeURIComponent(id)}`, cambios, true),
-
-  // ── Gestión de operadores (solo gerente) ──
-  listarOperadores: () => pedir<Operador[]>('GET', '/gerente/operadores', undefined, true),
-  crearOperador: (correo: string, nombre: string | null) =>
-    pedir<Operador>('POST', '/gerente/operadores', { correo, nombre }, true),
-  actualizarOperador: (correo: string, cambios: { nombre?: string; habilitado?: boolean }) =>
-    pedir<Operador>('PATCH', rutaOperador(correo), cambios, true),
-  reenviarInvitacion: (correo: string) =>
-    pedir<void>('POST', `${rutaOperador(correo)}/reenviar-invitacion`, undefined, true),
-  eliminarOperador: (correo: string) => pedir<void>('DELETE', rutaOperador(correo), undefined, true),
 };

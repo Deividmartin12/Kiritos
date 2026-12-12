@@ -1,8 +1,8 @@
 import { createContext, useContext } from 'react';
-import type { PasoLogin, RolPersonal, SesionUsuario } from '../../services/cognito';
+import type { PasoLogin, SesionUsuario } from '../../services/cognito';
 
-/** Paso pendiente del login, o `listo` con el rol ya validado. */
-export type ResultadoLogin = Exclude<PasoLogin, { paso: 'listo' }> | { paso: 'listo'; rol: RolPersonal };
+/** Paso pendiente del login, o `listo` con la cuenta ya validada como de la municipalidad. */
+export type ResultadoLogin = PasoLogin;
 
 export interface Auth {
   sesion: SesionUsuario | null;
@@ -22,8 +22,6 @@ export function useAuth(): Auth {
   return ctx;
 }
 
-/** Pantalla de inicio de cada rol. */
-export const INICIO_POR_ROL: Record<RolPersonal, string> = {
-  operador: '/municipalidad/operador',
-  gerente: '/municipalidad/gerente',
-};
+/** Pantallas del panel de la municipalidad. */
+export const RUTA_GESTION = '/municipalidad/gestion';
+export const RUTA_DASHBOARD = '/municipalidad/dashboard';

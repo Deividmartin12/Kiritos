@@ -9,19 +9,17 @@ if (hayCognito) {
   });
 }
 
-/** Roles del personal de la municipalidad; cada uno es un grupo de Cognito. */
-export type RolPersonal = 'operador' | 'gerente';
+/** Grupo de Cognito de los trabajadores de la municipalidad (un solo rol). */
+export const GRUPO_MUNICIPALIDAD = 'municipalidad';
 
 export interface SesionUsuario {
   grupos: string[];
-  /** Rol del personal, o null si la cuenta no pertenece a la municipalidad. Gerente prevalece. */
-  rol: RolPersonal | null;
+  /** La cuenta es de un trabajador de la municipalidad (grupo `municipalidad`). */
+  esPersonal: boolean;
 }
 
-export function rolDesdeGrupos(grupos: string[]): RolPersonal | null {
-  if (grupos.includes('gerente')) return 'gerente';
-  if (grupos.includes('operador')) return 'operador';
-  return null;
+export function esPersonalDesdeGrupos(grupos: string[]): boolean {
+  return grupos.includes(GRUPO_MUNICIPALIDAD);
 }
 
 /**
@@ -83,7 +81,7 @@ export async function leerSesion(): Promise<SesionUsuario | null> {
   if (!tokens?.idToken) return null;
   const crudo = tokens.idToken.payload['cognito:groups'];
   const grupos = Array.isArray(crudo) ? crudo.map(String) : [];
-  return { grupos, rol: rolDesdeGrupos(grupos) };
+  return { grupos, esPersonal: esPersonalDesdeGrupos(grupos) };
 }
 
 /** Token (ID token) para el encabezado Authorization, o null si no hay sesion. */

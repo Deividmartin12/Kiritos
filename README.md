@@ -41,6 +41,8 @@ Usa las credenciales de AWS de tu equipo (`AWS_PROFILE` o el perfil `default`) y
 
 Para que el chat de la página use este servidor, pon en `frontend/.env` `VITE_WS_URL=ws://127.0.0.1:8765`. Con `VITE_WS_URL` vacío el chat es una simulación dentro del navegador, sin backend. La identidad local se guarda en `localStorage` (`kiritos_identidad`).
 
+**Avisos en vivo al panel.** El mismo servidor atiende al panel de la municipalidad con `?canal=panel`. Un hilo lee el Stream simulado de `Incidencias` con la lógica de la Lambda Notificar, así que un reporte enviado por el chat aparece en `/municipalidad/gestion` sin recargar, con una notificación. En `frontend/.env.local` define `VITE_API_URL=http://127.0.0.1:8000` y `VITE_WS_URL=ws://127.0.0.1:8765`.
+
 ### Frontend
 
 ```bash
@@ -69,13 +71,13 @@ Las pantallas se separan por tipo de usuario:
 |---|---|---|
 | `/` | Ciudadano (sin login) | Mapa con los riesgos cercanos ("Usar mi ubicación") |
 | `/reportar` | Ciudadano (sin login) | Chat de reporte |
-| `/municipalidad/login` | Personal | Acceso: clave, código MFA y validación del rol |
-| `/municipalidad/operador` | Operador y gerente | Gestión: lista y mapa, estado y prioridad |
-| `/municipalidad/gerente` | Solo gerente | Dashboard de toda la gestión |
+| `/municipalidad/login` | Trabajador de la municipalidad | Acceso: clave, código MFA y validación del grupo |
+| `/municipalidad/gestion` | Trabajador de la municipalidad | Gestión: lista y mapa, estado y prioridad |
+| `/municipalidad/dashboard` | Trabajador de la municipalidad | Dashboard de toda la gestión |
 
-Los roles son grupos de Cognito: `operador` y `gerente`. Al iniciar sesión, una cuenta sin ninguno de los dos se rechaza. Cada rol entra a su pantalla; si un operador abre la del gerente, vuelve a la suya. La API vuelve a comprobar el rol en cada ruta `/admin`.
+Hay un solo rol: el grupo de Cognito `municipalidad`. Al iniciar sesión, una cuenta sin ese grupo se rechaza. Todos los trabajadores ven la gestión y el dashboard. La API vuelve a comprobar el grupo en cada ruta `/admin`. Las rutas antiguas (`/municipalidad/operador` y `/municipalidad/gerente`) redirigen a las nuevas. Las cuentas no se gestionan desde la app: se crean en la consola o la CLI de Cognito (ver abajo).
 
-En local el servidor de desarrollo trata a todos como gerente y no hay login.
+En local el servidor de desarrollo trata a todos como trabajadores de la municipalidad y no hay login.
 
 Si dejas `VITE_API_URL` vacío, el frontend funciona solo con datos de demostración, sin backend.
 
@@ -88,7 +90,7 @@ cd frontend && npm run lint && npm run build
 
 ### Contra AWS
 
-`dev_server.py` no se despliega. En AWS la API corre como Lambda (`functions/api_rest/main.py`, handler `main.handler`) detrás de API Gateway con Cognito. Esa infraestructura (`infra/stacks`) aún está pendiente.
+`dev_server.py` y `dev_chat.py` no se despliegan. La infraestructura de AWS (Cognito, DynamoDB, S3, las APIs REST y WebSocket, las Lambdas y Amplify Hosting) está en `infra/`, con CDK en Python. Ver [`infra/README.md`](infra/README.md) para desplegar y publicar la web.
 
 ### Mapa
 
@@ -98,7 +100,7 @@ MapLibre carga su worker desde `public/maplibre/`. `npm run dev` y `npm run buil
 
 ## Login con Cognito (personal de la municipalidad)
 
-`infra/stacks/auth_stack.py` define el User Pool de Cognito: sin auto-registro, MFA obligatorio con app autenticadora (TOTP, sin SMS), contraseña de 12+ caracteres y los grupos `operador` y `gerente`. El pool tiene protección contra borrado.
+`infra/stacks/auth_stack.py` define el User Pool de Cognito: sin auto-registro, MFA obligatorio con app autenticadora (TOTP, sin SMS), contraseña de 12+ caracteres y un solo grupo, `municipalidad`. El pool tiene protección contra borrado.
 
 ### Crear el pool
 
@@ -119,28 +121,29 @@ VITE_COGNITO_USER_POOL_ID=<UserPoolId>
 VITE_COGNITO_CLIENT_ID=<UserPoolClientId>
 ```
 
-### Crear una persona del personal
+### Crear la cuenta de un trabajador
 
 ```bash
 POOL=<UserPoolId>
 aws cognito-idp admin-create-user --user-pool-id $POOL --username persona@correo.com \
   --user-attributes Name=email,Value=persona@correo.com Name=email_verified,Value=true
-aws cognito-idp admin-add-user-to-group --user-pool-id $POOL --username persona@correo.com --group-name operador   # o gerente
+aws cognito-idp admin-add-user-to-group --user-pool-id $POOL --username persona@correo.com --group-name municipalidad
 ```
 
-Cognito envía una clave temporal al correo. En `/municipalidad/login` la persona entra con ella, elige su clave, registra la app autenticadora con la clave que se muestra y desde entonces entra con clave y código. Una cuenta sin grupo `operador` o `gerente` se rechaza.
+Cognito envía una clave temporal al correo. En `/municipalidad/login` la persona entra con ella, elige su clave, registra la app autenticadora con la clave que se muestra y desde entonces entra con clave y código. Una cuenta sin el grupo `municipalidad` se rechaza. Para quitar el acceso a alguien: `aws cognito-idp admin-disable-user` (no puede entrar) seguido de `admin-user-global-sign-out` (cierra sus sesiones), o `admin-delete-user`.
 
-### Gestión de operadores (solo gerente)
-
-El gerente crea, edita, deshabilita y elimina operadores en `/municipalidad/gerente/operadores` (enlace "Operadores" en su dashboard). Las cuentas viven en Cognito, grupo `operador`:
-
-- **Crear:** Cognito envía al correo una clave temporal. Si no llega, "Reenviar invitación".
-- **Deshabilitar:** la persona no puede entrar y se cierran sus sesiones abiertas. Se puede volver a habilitar.
-- **Eliminar:** borra la cuenta, sin vuelta atrás.
-- Solo se pueden gestionar operadores. Un gerente no puede tocar a otro gerente, y los gerentes se crean desde la consola o la CLI de Cognito.
-
-Rutas de la API: `GET/POST /gerente/operadores`, `GET/PATCH/DELETE /gerente/operadores/{correo}` y `POST /gerente/operadores/{correo}/reenviar-invitacion`. La API verifica en cada una que quien llama sea gerente.
-
-Cuando se despliegue la Lambda de la API, necesita la variable `USER_POOL_ID` y estos permisos de IAM sobre el pool: `cognito-idp:ListUsersInGroup`, `AdminCreateUser`, `AdminGetUser`, `AdminAddUserToGroup`, `AdminListGroupsForUser`, `AdminUpdateUserAttributes`, `AdminEnableUser`, `AdminDisableUser`, `AdminUserGlobalSignOut` y `AdminDeleteUser`.
-
-Con el servidor local (`dev_server.py`) esta pantalla funciona con un Cognito simulado y dos operadores de ejemplo; no toca tu Cognito real.
+### Migrar desde los grupos `operador` y `gerente`
+Al desplegar este `AuthStack`, CloudFormation borra los grupos `operador` y `gerente` y crea `municipalidad`. Las cuentas no se borran, pero quedan sin grupo y no pueden entrar hasta que las agregues al nuevo:
+```bash
+POOL=<UserPoolId>
+# Antes de desplegar: guarda quién estaba en cada grupo
+for g in operador gerente; do
+  aws cognito-idp list-users-in-group --user-pool-id $POOL --group-name $g \
+    --query 'Users[].Username' --output text
+done > personal.txt
+# Despues de desplegar: agrega a cada una al grupo nuevo
+for u in $(cat personal.txt); do
+  aws cognito-idp admin-add-user-to-group --user-pool-id $POOL --username "$u" --group-name municipalidad
+done
+```
+Las sesiones abiertas conservan el token con los grupos antiguos hasta que vence (1 h). Con ese token la API responde 403: basta con volver a iniciar sesión.

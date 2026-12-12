@@ -1,13 +1,16 @@
 /**
- * GestionEmergencias.tsx — Pantalla 3 (ruta /operador)
+ * GestionEmergencias.tsx — Pantalla 3 (ruta /municipalidad/gestion)
  * RF08: visualizar reportes · RF09: detalles, foto, ubicación, clasificación
  * RF10: modificar prioridad · RF11: actualizar estado
  * Vista de lista y vista de mapa sobre las mismas incidencias (GET /admin/incidencias).
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ArrowUpDown, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Play, RefreshCw, Users, X } from 'lucide-react';
-import { useAuth } from '../features/auth/contextoAuth';
+import { Toaster, toast } from 'sonner';
+import { ArrowUpDown, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, FilterX, Flame, Info, Layers, List, ListTree, Map as MapaIcono, MapPin, Play, Radio, RefreshCw, Users, WifiOff, X } from 'lucide-react';
+import { RUTA_DASHBOARD, useAuth } from '../features/auth/contextoAuth';
 import { useIncidencias } from '../features/incidencias/useIncidencias';
+import { useAvisosPanel } from '../features/incidencias/useAvisosPanel';
+import type { AvisoIncidencia } from '../services/avisosPanel';
 import MapaIncidencias from '../features/mapa/MapaIncidencias';
 import IconoTipo from '../components/IconoTipo';
 import MiniMapa from '../features/mapa/MiniMapa';
@@ -328,13 +331,13 @@ function Chips({ personas, reportes, foto }: { personas?: number; reportes?: num
   );
 }
 
-function FilaIncidencia({ inc, ocupada, onDetalle, onCambio }: {
-  inc: Incidencia; ocupada: boolean; onDetalle: () => void; onCambio: (c: CambioRapido) => void;
+function FilaIncidencia({ inc, ocupada, nueva, onDetalle, onCambio }: {
+  inc: Incidencia; ocupada: boolean; nueva: boolean; onDetalle: () => void; onCambio: (c: CambioRapido) => void;
 }) {
   const color = COLOR_PRIORIDAD[inc.prioridad];
   const alto = (e: React.SyntheticEvent) => e.stopPropagation();
   return (
-    <tr className={`ge-fila ge-fila-click ${!esActiva(inc) ? 'ge-fila-off' : ''} ${ocupada ? 'ge-fila-ocupada' : ''}`}
+    <tr className={`ge-fila ge-fila-click ${!esActiva(inc) ? 'ge-fila-off' : ''} ${ocupada ? 'ge-fila-ocupada' : ''} ${nueva ? 'ge-fila-nueva' : ''}`}
       style={{ ['--prio' as string]: color }} onClick={onDetalle}>
       <td className="ge-td ge-td-tipo">
         <span className="ge-tipo-icono" style={{ color }}><IconoTipo tipo={inc.tipo} size={16} /></span>
@@ -457,6 +460,41 @@ export default function GestionEmergencias() {
   const [cargandoRep, setCargandoRep] = useState(false);
   const [ocupadas, setOcupadas] = useState<Set<string>>(new Set());
   const [errorRapido, setErrorRapido] = useState<string | null>(null);
+  const [recientes, setRecientes] = useState<Set<string>>(new Set());
+
+  // ── Avisos en vivo (WebSocket del chat, canal panel) ──
+  function marcarReciente(id: string) {
+    setRecientes(s => new Set(s).add(id));
+    setTimeout(() => setRecientes(s => { const n = new Set(s); n.delete(id); return n; }), 10_000);
+  }
+  function verDesdeAviso(inc: Incidencia) {
+    setDetalle(inc);
+    if (vista === 'mapa') setSeleccionada(inc);
+  }
+  function alAviso({ motivo, incidencia: inc }: AvisoIncidencia) {
+    setDatos(prev => prev.some(i => i.id === inc.id)
+      ? prev.map(i => i.id === inc.id ? inc : i)
+      : [inc, ...prev]);
+    setDetalle(d => d && d.id === inc.id ? inc : d);
+    if (motivo === 'cambio') return; // Lo hizo el personal: se actualiza sin avisar
+    // Hay un reporte más: la vista «Por reporte» debe volver a pedirlos.
+    setReportesPor(prev => { if (!(inc.id in prev)) return prev; const n = { ...prev }; delete n[inc.id]; return n; });
+    marcarReciente(inc.id);
+    const titulo = motivo === 'nueva'
+      ? `Nueva incidencia: ${ETIQUETA_TIPO[inc.tipo]}`
+      : `Nuevo reporte en ${ETIQUETA_TIPO[inc.tipo].toLowerCase()} (${inc.num_reportes} reportes)`;
+    const opciones = {
+      description: `${ETIQUETA_PRIORIDAD[inc.prioridad]} · ${inc.descripcion ?? 'Sin descripción'}`,
+      icon: <IconoTipo tipo={inc.tipo} size={18} color={COLOR_PRIORIDAD[inc.prioridad]} />,
+      action: { label: 'Ver', onClick: () => verDesdeAviso(inc) },
+      duration: inc.prioridad === 'alta' ? 12_000 : 6_000,
+    };
+    if (motivo === 'nueva' && inc.prioridad === 'alta') toast.error(titulo, opciones);
+    else if (motivo === 'nueva') toast.warning(titulo, opciones);
+    else toast.info(titulo, opciones);
+  }
+  // Al reconectar se pudo perder algún aviso: se recarga la lista.
+  const estadoVivo = useAvisosPanel(alAviso, () => void recargar());
 
   function cambiarVista(v: 'lista' | 'mapa') {
     setVista(v);
@@ -560,13 +598,11 @@ export default function GestionEmergencias() {
           </div>
           <div>
             <span className="ge-titulo">Gestión de Emergencias</span>
-            <span className="ge-sub">Panel del operador · Kiritos</span>
+            <span className="ge-sub">Panel de la municipalidad · Kiritos</span>
           </div>
         </div>
         <div className="ge-header-nav">
-          {(!hayCognito || sesion?.rol === 'gerente') && (
-            <a href="/municipalidad/gerente" className="ge-nav-link">Dashboard</a>
-          )}
+          <a href={RUTA_DASHBOARD} className="ge-nav-link">Dashboard</a>
           {hayCognito && sesion && (
             <button className="ge-nav-link" onClick={() => void cerrarSesion()} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
               Salir
@@ -609,6 +645,13 @@ export default function GestionEmergencias() {
               </div>
             )}
             <button className="ge-select-sm ge-btn-ico" onClick={() => void recargar()} disabled={cargando}><RefreshCw size={14} /> Actualizar</button>
+            {estadoVivo && (
+              <span className={`ge-vivo ge-vivo-${estadoVivo}`} role="status"
+                title={estadoVivo === 'en_vivo' ? 'Las incidencias nuevas aparecen sin recargar' : 'Sin conexión en vivo; reintentando'}>
+                {estadoVivo === 'en_vivo' ? <Radio size={13} /> : <WifiOff size={13} />}
+                {estadoVivo === 'en_vivo' ? 'En vivo' : estadoVivo === 'conectando' ? 'Conectando…' : 'Reconectando…'}
+              </span>
+            )}
             <span className="ge-conteo">{total} {unidad}{total !== 1 ? 's' : ''}</span>
           </div>
 
@@ -667,7 +710,7 @@ export default function GestionEmergencias() {
                 </thead>
                 <tbody>
                   {filtradas.map(i => (
-                    <FilaIncidencia key={i.id} inc={i} ocupada={ocupadas.has(i.id)}
+                    <FilaIncidencia key={i.id} inc={i} ocupada={ocupadas.has(i.id)} nueva={recientes.has(i.id)}
                       onDetalle={() => setDetalle(i)} onCambio={c => void cambioRapido(i, c)} />
                   ))}
                 </tbody>
@@ -677,6 +720,8 @@ export default function GestionEmergencias() {
           )}
         </div>
       </div>
+
+      <Toaster position="top-right" richColors closeButton visibleToasts={4} />
 
       {/* Modal (vista de lista). En la vista de mapa el detalle va en el panel lateral. */}
       {detalle && vista === 'lista' && <PanelDetalle key={detalle.id} variante="modal" inc={detalle} onCerrar={() => setDetalle(null)} onGuardar={guardar} />}

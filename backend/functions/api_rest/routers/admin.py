@@ -1,4 +1,4 @@
-"""Rutas del panel de la municipalidad. Todas exigen el rol operador o gerente."""
+"""Rutas del panel de la municipalidad. Todas exigen el grupo `municipalidad`."""
 from typing import Annotated, get_args
 
 from fastapi import APIRouter, Depends, HTTPException, Query

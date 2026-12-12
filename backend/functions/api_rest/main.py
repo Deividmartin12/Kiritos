@@ -9,6 +9,5 @@ app.include_router(publico.router)
 app.include_router(ciudadano.router)
 app.include_router(lugares.router)
 app.include_router(admin.router)
-app.include_router(operadores.router)
 
 handler = Mangum(app, lifespan="off")

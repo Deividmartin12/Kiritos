@@ -18,6 +18,25 @@ def tabla_conversaciones() -> str:
     return os.environ.get("TABLA_CONVERSACIONES", "Conversaciones")
 
 
+def tabla_conexiones() -> str:
+    return os.environ.get("TABLA_CONEXIONES", "Conexiones")
+
+
+def ws_endpoint() -> str:
+    """URL de administracion del WebSocket (https://.../{stage}) para `post_to_connection`."""
+    return os.environ["WS_ENDPOINT"]
+
+
+def user_pool_id() -> str:
+    """User Pool de Cognito del personal (lo usa el autorizador del WebSocket)."""
+    return os.environ["USER_POOL_ID"]
+
+
+def cliente_web_id() -> str:
+    """Cliente web del User Pool: el `aud` que deben traer los ID tokens."""
+    return os.environ["CLIENTE_WEB_ID"]
+
+
 def tabla_limites() -> str:
     return os.environ.get("TABLA_LIMITES", "Limites")
 

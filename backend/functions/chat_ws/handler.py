@@ -7,6 +7,10 @@ el bot saluda o retoma el paso en que iba. Las conexiones del chat ciudadano no 
 Contexto esperado del authorizer (lo define la infraestructura, chat_stack.py):
 `sub` o `principalId` = identidad de Cognito; `tipo_identidad` = `invitado` o `cuenta`
 (por defecto `invitado`).
+
+El mismo WebSocket sirve al panel de la municipalidad (`?canal=panel`): esas conexiones se
+registran en `Conexiones` y solo reciben avisos (ver functions/notificar_stream/panel.py).
+
 """
 import functools
 import logging
@@ -25,6 +29,7 @@ from common.geografia import dentro_de_peru
 from common.logging import configurar_logs
 from common.models import Clasificacion, Conversacion, Incidencia, Paso, TipoIdentidad
 from common.repositorios._dynamo import ConflictoDeEscritura
+from common.repositorios.conexiones import RepositorioConexiones
 from common.repositorios.conversaciones import RegistroConversacion, RepositorioConversaciones
 from common.repositorios.guardado import GuardadoDeReportes
 from common.repositorios.incidencias import RepositorioIncidencias
@@ -72,6 +77,7 @@ from functions.chat_ws.mensajes import (
     serializar,
 )
 from functions.chat_ws.reportes import registrar_reporte
+from functions.notificar_stream.panel import Panel, es_personal, pide_canal_panel
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +115,8 @@ class Dependencias:
     limite: LimiteDeTasa
     parametros: Parametros = field(default_factory=Parametros)
     ahora: Callable[[], datetime] = lambda: datetime.now(UTC)
+    # Conexiones del panel de la municipalidad. None: este despliegue no atiende paneles.
+    panel: Panel | None = None
 
 
 def identidad_desde_evento(evento: dict[str, Any]) -> tuple[str, TipoIdentidad] | None:
@@ -446,6 +454,22 @@ def _atender_mensaje(
     raise ConflictoDeEscritura("La conversacion cambia demasiado rapido")
 
 
+def _atender_panel(
+    evento: dict[str, Any], deps: Dependencias, ruta: str, connection_id: str, identidad: str
+) -> dict[str, Any]:
+    """Un panel solo se registra al conectar. Sus mensajes no van al bot."""
+    if deps.panel is None or not es_personal(evento):
+        return _NO_AUTORIZADO
+    if ruta != "$connect":
+        return _OK
+    try:
+        deps.panel.registrar(connection_id, identidad)
+    except Exception as e:  # noqa: BLE001
+        logger.error("No se pudo registrar el panel: %s", type(e).__name__)
+        return _ERROR
+    return _OK
+
+
 def procesar(evento: dict[str, Any], deps: Dependencias) -> dict[str, Any]:
     """Atiende un evento de API Gateway WebSocket."""
     contexto = evento.get("requestContext") or {}
@@ -454,11 +478,19 @@ def procesar(evento: dict[str, Any], deps: Dependencias) -> dict[str, Any]:
     quien = identidad_desde_evento(evento)
 
     if ruta == "$disconnect":
-        return _OK  # La conversacion queda guardada por identidad y no hay conexion que borrar.
+        # La conversacion queda guardada por identidad. Si era un panel, se borra su conexion.
+        if deps.panel and connection_id:
+            try:
+                deps.panel.quitar(connection_id)
+            except Exception as e:  # noqa: BLE001 - el TTL la borra igual
+                logger.error("No se pudo borrar la conexion del panel: %s", type(e).__name__)
+        return _OK
     if not quien or not connection_id:
         if ruta == "$default" and connection_id:
             deps.enviar(connection_id, respuestas.error_no_autorizado())
         return _NO_AUTORIZADO
+    if pide_canal_panel(evento):
+        return _atender_panel(evento, deps, ruta, connection_id, quien[0])
     if ruta == "$connect":
         return _OK
     if ruta != "$default":
@@ -553,6 +585,7 @@ def construir_dependencias(
         clasificar=lambda foto, descripcion: clasificar_con_respaldo(
             foto, descripcion, cliente=bedrock
         ),
+        panel=Panel(RepositorioConexiones(dynamodb.Table(config.tabla_conexiones()))),
     )
 
 
