@@ -1,6 +1,6 @@
 # Lambda del chat: requisitos de despliegue
 
-Para quien escriba `infra/stacks/chat_stack.py` (hoy es un TODO). Todo lo de abajo sale del código de `backend/functions/chat_ws` y se probó con simuladores: **nada de esto se ha desplegado ni probado contra AWS real**, salvo la llamada a Location Service (Tarea 6).
+Requisitos que cumple `infra/stacks/chat_stack.py`. Todo lo de abajo sale del código de `backend/functions/chat_ws` y se probó con simuladores: **nada de esto se ha desplegado ni probado contra AWS real**, salvo la llamada a Location Service (Tarea 6).
 
 ## Función
 
@@ -32,7 +32,7 @@ El chat lee la identidad de `requestContext.authorizer`:
 - `sub` (o `principalId`): identidad de Cognito de la persona. **Obligatorio**: sin él, `$connect` responde 403.
 - `tipo_identidad`: `invitado` o `cuenta`. Cualquier otro valor se trata como `invitado`.
 
-**Pendiente:** el frontend no envía ningún token al conectar y aún no se definió el authorizer (cómo se valida el JWT de Cognito para cuentas y cómo se emiten identidades de invitado). En local el frontend manda `?identidad=...`, que `dev_chat.py` acepta y AWS no debe aceptar nunca.
+El autorizador (`backend/functions/autorizador_ws`) fija esa identidad. El frontend se conecta con `?canal=chat&invitado=<id>`: el id lo genera el navegador y lo guarda en `localStorage`. En local manda además `?identidad=...`, que solo acepta `dev_chat.py`.
 
 ## Permisos de IAM de la Lambda
 
@@ -68,4 +68,4 @@ El límite por persona (20 mensajes por minuto, 200 por hora) **no detiene a qui
 1. **Perfil de inferencia entre Regiones (#15).** Los modelos con visión solo se invocan con perfiles `us.*` o `global.*`, que pueden procesar la solicitud en otras Regiones. Choca con la regla del proyecto de no usar acciones entre Regiones.
 2. **Modelo (#16)** y una prueba con una foto de 5 MiB (el máximo que acepta el chat): la referencia de la API Converse no publica un límite de tamaño por imagen, y depende del modelo.
 3. **Probar contra AWS real** Bedrock (clasificación e interpretación), la transacción de guardado y la subida de la foto con URL prefirmada. Hoy solo se probaron con simuladores.
-4. **Frontend:** `chatSocket.ts` y `subidaFoto.ts` son TODOs. El contrato está en `contracts/mensajes-chat.md`.
+4. **Probar contra AWS real** Location Service desde la Lambda de la API (`/publico/lugares/*`). Desde local ya funciona con `dev_chat.py --lugares-real`.

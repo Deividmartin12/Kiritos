@@ -53,14 +53,19 @@ export function interpretarMensaje(datos: unknown): MensajeServidor | null {
 }
 
 /**
- * Añade identidad solo contra un servidor local (dev_chat.py). En AWS la identidad
- * la fija el authorizer, no el cliente.
+ * URL del chat ciudadano. `canal=chat` va siempre (el autorizador de AWS lo exige).
+ * - Servidor local (dev_chat.py): `identidad` y `tipo`, que el servidor acepta tal cual.
+ * - AWS: `invitado=<id>`. El id lo genera el navegador (16 a 64 letras, números, `-` o `_`);
+ *   no prueba nada, solo sirve para retomar la conversación.
  */
 export function urlConIdentidad(base: string, identidad: string, tipo: 'cuenta' | 'invitado' = 'invitado'): string {
   const u = new URL(base);
+  u.searchParams.set('canal', 'chat');
   if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
     u.searchParams.set('identidad', identidad);
     u.searchParams.set('tipo', tipo);
+  } else {
+    u.searchParams.set('invitado', identidad);
   }
   return u.toString();
 }

@@ -68,7 +68,6 @@ from dev_simulados import LugaresSimulados
 
 _lugares = LugaresSimulados()
 app.dependency_overrides[dependencias.cliente_lugares] = lambda: _lugares
-app.dependency_overrides[dependencias.repo_operadores] = lambda: _operadores
 app.dependency_overrides[dependencias.repo_incidencias] = lambda: _incidencias
 app.dependency_overrides[dependencias.repo_reportes] = lambda: _reportes
 app.dependency_overrides[dependencias.usuario_actual] = lambda: Usuario(

@@ -300,8 +300,8 @@ class ServidorChat:
     async def _atender(self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
         conexion_id = uuid.uuid4().hex[:12]
         try:
-            contexto = await self._handshake(lector, escritor)
-            if contexto is None:
+            aceptada = await self._abrir(lector, escritor)
+            if aceptada is None:
                 return
             contexto, consulta = aceptada
             self._escritores[conexion_id] = escritor
@@ -324,8 +324,19 @@ class ServidorChat:
 
     async def _abrir(
         self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter
-    ) -> dict[str, str] | None:
-        """Valida la peticion de upgrade. Devuelve el contexto del authorizer, o None si se rechazo."""
+    ) -> tuple[dict[str, str], dict[str, str]] | None:
+        """Atiende la peticion inicial: la subida de una foto (HTTP) o el handshake del WebSocket."""
+        linea, cab = await _leer_cabecera(lector)
+        partes = linea.split(" ")
+        if len(partes) == 3 and partes[0] in ("POST", "OPTIONS") and urlsplit(partes[1]).path == "/subir":
+            await self._subida(lector, escritor, partes[0], cab)
+            return None
+        return await self._handshake(escritor, partes, cab)
+
+    async def _handshake(
+        self, escritor: asyncio.StreamWriter, partes: list[str], cab: dict[str, str]
+    ) -> tuple[dict[str, str], dict[str, str]] | None:
+        """Valida la peticion de upgrade. Devuelve (contexto del authorizer, consulta), o None."""
 
         async def rechazar(codigo: str) -> None:
             escritor.write(f"HTTP/1.1 {codigo}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())

@@ -165,7 +165,7 @@ def test_solo_lo_publico_es_abierto(plantillas):
     rutas = _rutas_http(plantillas)
     assert "$default" not in rutas
     abiertas = {k for k, v in rutas.items() if v["AuthorizationType"] == "NONE"}
-    assert abiertas == {"GET /publico/{proxy+}"}
+    assert abiertas == {"GET /publico/{proxy+}", "GET /publico/lugares/{proxy+}"}
     for clave, ruta in rutas.items():
         if clave not in abiertas:
             assert ruta["AuthorizationType"] == "JWT", clave
@@ -185,6 +185,31 @@ def test_la_api_limita_peticiones_y_registra_accesos(plantillas):
     assert etapa["DefaultRouteSettings"]["ThrottlingBurstLimit"] > 0
     assert "requestId" in etapa["AccessLogSettings"]["Format"]
     assert "$context.path" not in etapa["AccessLogSettings"]["Format"]
+
+
+def test_la_busqueda_de_lugares_tiene_un_limite_propio_mas_bajo(plantillas):
+    etapa = unico(plantillas, "ApiStack", "AWS::ApiGatewayV2::Stage")
+    general = etapa["Properties"]["DefaultRouteSettings"]
+    lugares = etapa["Properties"]["RouteSettings"]["GET /publico/lugares/{proxy+}"]
+    assert 0 < lugares["ThrottlingRateLimit"] < general["ThrottlingRateLimit"]
+    assert 0 < lugares["ThrottlingBurstLimit"] < general["ThrottlingBurstLimit"]
+    # Sin la ruta creada antes, CloudFormation rechaza la configuracion por ruta.
+    ruta = next(
+        k for k, r in recursos(plantillas, "ApiStack", "AWS::ApiGatewayV2::Route").items()
+        if r["Properties"]["RouteKey"] == "GET /publico/lugares/{proxy+}"
+    )
+    assert ruta in como_lista(etapa.get("DependsOn", []))
+
+
+def test_la_api_solo_consulta_lugares_en_location_service(plantillas):
+    geo = [
+        s for s in sentencias(plantillas, "ApiStack")
+        if any(a.startswith("geo") for a in como_lista(s["Action"]))
+    ]
+    assert len(geo) == 1
+    assert set(como_lista(geo[0]["Action"])) == {"geo-places:Geocode", "geo-places:ReverseGeocode"}
+    recurso = json.dumps(geo[0]["Resource"])
+    assert "provider/default" in recurso and "geo-places" in recurso
 
 
 def test_el_cors_de_la_api_no_acepta_cualquier_origen(plantillas):

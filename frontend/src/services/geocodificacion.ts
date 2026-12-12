@@ -1,7 +1,7 @@
 /**
  * geocodificacion.ts — Búsqueda de direcciones con Amazon Location Service.
  *
- * El navegador no llama a AWS: pide al backend (`/ciudadano/lugares/*`), que consulta Location
+ * El navegador no llama a AWS: pide al backend (`/publico/lugares/*`), que consulta Location
  * Service. Sin API configurada (modo demo) no hay búsqueda. Nunca lanza: ante cualquier error
  * devuelve vacío para que la pantalla ofrezca las otras opciones.
  */

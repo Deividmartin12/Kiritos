@@ -1,14 +1,17 @@
-"""Busqueda de lugares para ubicarse (Amazon Location Service). Requiere token (invitado o cuenta)."""
+"""Busqueda de lugares para ubicarse (Amazon Location Service). Abierta, como el chat de invitado.
+
+Un invitado no tiene token (su id lo genera el navegador y no prueba nada), asi que no se puede
+exigir uno. El costo se acota con la limitacion propia de esta ruta en API Gateway (infra).
+"""
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from common.auth import Usuario
 from common.lugares import LugaresNoDisponible, buscar_lugares, lugar_inverso
-from functions.api_rest.dependencias import cliente_lugares, usuario_actual
+from functions.api_rest.dependencias import cliente_lugares
 
-router = APIRouter(prefix="/ciudadano/lugares", tags=["lugares"])
+router = APIRouter(prefix="/publico/lugares", tags=["lugares"])
 
 
 class LugarOut(BaseModel):
@@ -20,7 +23,6 @@ class LugarOut(BaseModel):
 
 @router.get("/buscar", response_model=list[LugarOut])
 def buscar(
-    _usuario: Annotated[Usuario, Depends(usuario_actual)],
     cliente: Annotated[object, Depends(cliente_lugares)],
     q: Annotated[str, Query(min_length=3, max_length=200)],
     lat: Annotated[float | None, Query(ge=-90, le=90)] = None,
@@ -38,7 +40,6 @@ def buscar(
 
 @router.get("/inversa", response_model=LugarOut)
 def inversa(
-    _usuario: Annotated[Usuario, Depends(usuario_actual)],
     cliente: Annotated[object, Depends(cliente_lugares)],
     lat: Annotated[float, Query(ge=-90, le=90)],
     lon: Annotated[float, Query(ge=-180, le=180)],

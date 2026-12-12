@@ -2,7 +2,6 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from common.auth import Usuario
 from common.lugares import LugaresNoDisponible, buscar_lugares, lugar_inverso
 from dev_simulados import LugaresSimulados
 from functions.api_rest import dependencias
@@ -64,46 +63,34 @@ def test_inversa_devuelve_la_direccion_y_fuera_de_peru_nada():
 def api():
     lugares = LugaresSimulados()
     app.dependency_overrides[dependencias.cliente_lugares] = lambda: lugares
-    quien = {"usuario": Usuario("ana", frozenset())}
-
-    def usuario():
-        from fastapi import HTTPException
-        if quien["usuario"] is None:
-            raise HTTPException(status_code=401, detail="Autenticacion requerida")
-        return quien["usuario"]
-
-    app.dependency_overrides[dependencias.usuario_actual] = usuario
     cliente = TestClient(app)
-    cliente.quien, cliente.lugares = quien, lugares
+    cliente.lugares = lugares
     yield cliente
     app.dependency_overrides.pop(dependencias.cliente_lugares, None)
-    app.dependency_overrides.pop(dependencias.usuario_actual, None)
 
 
 def test_api_buscar(api):
-    r = api.get("/ciudadano/lugares/buscar", params={"q": "Av. Grau 450", "lat": LIMA[0], "lon": LIMA[1]})
+    r = api.get("/publico/lugares/buscar", params={"q": "Av. Grau 450", "lat": LIMA[0], "lon": LIMA[1]})
     assert r.status_code == 200
     [lugar] = r.json()
     assert lugar["tipo"] == "PointAddress" and "Barranco" in lugar["etiqueta"]
 
 
-def test_api_buscar_exige_token_y_validar_parametros(api):
-    api.quien["usuario"] = None
-    assert api.get("/ciudadano/lugares/buscar", params={"q": "Av. Grau 450"}).status_code == 401
-    api.quien["usuario"] = Usuario("ana", frozenset())
-    assert api.get("/ciudadano/lugares/buscar", params={"q": "ab"}).status_code == 422
-    assert api.get("/ciudadano/lugares/buscar", params={"q": "Av. Grau 450", "lat": 1}).status_code == 422
-    assert api.get("/ciudadano/lugares/buscar", params={"q": "x" * 201}).status_code == 422
+def test_api_buscar_es_abierta_y_valida_parametros(api):
+    assert api.get("/publico/lugares/buscar", params={"q": "Av. Grau 450"}).status_code == 200
+    assert api.get("/publico/lugares/buscar", params={"q": "ab"}).status_code == 422
+    assert api.get("/publico/lugares/buscar", params={"q": "Av. Grau 450", "lat": 1}).status_code == 422
+    assert api.get("/publico/lugares/buscar", params={"q": "x" * 201}).status_code == 422
 
 
 def test_api_si_el_servicio_cae_responde_502_sin_el_texto(api):
     api.lugares.caido = True
-    r = api.get("/ciudadano/lugares/buscar", params={"q": "Av. Grau 450"})
+    r = api.get("/publico/lugares/buscar", params={"q": "Av. Grau 450"})
     assert r.status_code == 502 and "Grau" not in r.text
 
 
 def test_api_inversa(api):
-    r = api.get("/ciudadano/lugares/inversa", params={"lat": LIMA[0], "lon": LIMA[1]})
+    r = api.get("/publico/lugares/inversa", params={"lat": LIMA[0], "lon": LIMA[1]})
     assert r.status_code == 200 and r.json()["etiqueta"]
-    assert api.get("/ciudadano/lugares/inversa", params={"lat": -34.6, "lon": -58.38}).status_code == 404
-    assert api.get("/ciudadano/lugares/inversa", params={"lat": 200, "lon": 0}).status_code == 422
+    assert api.get("/publico/lugares/inversa", params={"lat": -34.6, "lon": -58.38}).status_code == 404
+    assert api.get("/publico/lugares/inversa", params={"lat": 200, "lon": 0}).status_code == 422

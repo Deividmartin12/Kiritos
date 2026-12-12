@@ -7,7 +7,7 @@ Todo en la Región del proyecto, **us-east-2**. Confírmala en AWS Settings > Vi
 | `HostingStack` | App de Amplify Hosting (web estática, rama `main`, despliegue manual) |
 | `AuthStack` | User Pool de Cognito del personal, cliente web y grupo `municipalidad` |
 | `DataStack` | Tablas DynamoDB (`Incidencias` con Stream, `Reportes`, `Conversaciones`, `Conexiones`, `Limites`) y bucket de fotos |
-| `ApiStack` | HTTP API + Lambda FastAPI. `/publico` abierto; `/admin` y `/ciudadano` con el ID token de Cognito |
+| `ApiStack` | HTTP API + Lambda FastAPI. `/publico` abierto (incluye `/publico/lugares`, la búsqueda de calles con Amazon Location, con su propio límite de peticiones); `/admin` y `/ciudadano` con el ID token de Cognito |
 | `ChatStack` | WebSocket API + Lambda del chat + Lambda autorizadora |
 | `EventosStack` | Stream de `Incidencias` → Lambda Notificar → WebSocket, con cola de avisos fallidos |
 
@@ -64,7 +64,7 @@ Sintetizan los seis stacks (sin desplegar) y comprueban, entre otras cosas, que 
 Todo es de pago por uso. Sin tráfico, el costo fijo es casi cero: no hay servidores ni capacidad reservada. Lo que crece con el uso:
 
 - **Bedrock**: cada reporte clasificado es una llamada multimodal. Es lo más caro por reporte.
-- **Location Service**: cada dirección escrita se geocodifica con `IntendedUse=Storage`, que cuesta más que una consulta simple (`docs/decisiones.md` #22).
+- **Location Service**: cada dirección escrita en el chat y cada búsqueda en la pantalla de ubicación se geocodifican con `IntendedUse=Storage`, que cuesta más que una consulta simple (`docs/decisiones.md` #22). La dirección del GPS usa `ReverseGeocode` con `SingleUse`. La ruta `/publico/lugares/*` es abierta (el invitado no tiene token) y la limita la etapa a 10 peticiones por segundo (ráfaga de 20) para acotar el gasto. No hay WAF: si se necesita un límite por IP, hay que añadirlo.
 - **API Gateway, Lambda y DynamoDB**: por petición. La recuperación a un punto en el tiempo de `Incidencias` y `Reportes` cobra por GB guardado.
 - **CloudWatch Logs**: 30 días de retención en todos los grupos.
 

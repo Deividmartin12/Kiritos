@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from mangum import Mangum
 
-from functions.api_rest.routers import admin, ciudadano, lugares, operadores, publico
+from functions.api_rest.routers import admin, ciudadano, lugares, publico
 
 app = FastAPI(title="API de incidencias")
 app.include_router(publico.router)

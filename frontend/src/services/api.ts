@@ -52,12 +52,15 @@ export interface DetalleIncidencia {
   reportes: Reporte[];
 }
 
+/** Sesgo de la búsqueda hacia la ubicación de la persona (la API espera `lat` y `lon` juntos). */
+const sesgo = (s?: { lat: number; lng: number }) => (s ? `&lat=${s.lat}&lon=${s.lng}` : '');
+
 export const api = {
   // ── Lugares (Amazon Location Service, a través del backend) ──
   buscarLugares: (texto: string, cerca?: { lat: number; lng: number }) =>
-    pedir<LugarEncontrado[]>('GET', `/ciudadano/lugares/buscar?q=${encodeURIComponent(texto)}${sesgo(cerca)}`, undefined, true),
+    pedir<LugarEncontrado[]>('GET', `/publico/lugares/buscar?q=${encodeURIComponent(texto)}${sesgo(cerca)}`),
   lugarInverso: (lat: number, lng: number) =>
-    pedir<LugarEncontrado>('GET', `/ciudadano/lugares/inversa?lat=${lat}&lon=${lng}`, undefined, true),
+    pedir<LugarEncontrado>('GET', `/publico/lugares/inversa?lat=${lat}&lon=${lng}`),
   /** Mapa publico: incidencias abiertas. */
   listarPublicas: () => pedir<Incidencia[]>('GET', '/publico/incidencias'),
   /** Panel del personal: todos los estados. */
