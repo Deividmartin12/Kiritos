@@ -11,7 +11,8 @@ from functions.api_rest import dependencias
 from functions.api_rest.main import app
 
 AHORA = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
-PERSONAL = Usuario("staff", frozenset({"municipalidad"}))
+PERSONAL = Usuario("staff", frozenset({"operador"}))
+GERENTE = Usuario("jefe", frozenset({"gerente"}))
 CIUDADANO = Usuario("ana", frozenset())
 
 
@@ -124,7 +125,7 @@ def test_admin_lista_por_estado(cliente, repos):
     inc.crear(incidencia("a", "pendiente_validacion"))
     inc.crear(incidencia("b", "validada"))
     cliente.usuario = PERSONAL
-    assert [i["id"] for i in cliente.get("/admin/incidencias").json()] == ["a"]
+    assert [i["id"] for i in cliente.get("/admin/incidencias?estado=pendiente_validacion").json()] == ["a"]
     assert [i["id"] for i in cliente.get("/admin/incidencias?estado=validada").json()] == ["b"]
     assert cliente.get("/admin/incidencias?estado=xx").status_code == 422
 
@@ -190,12 +191,55 @@ def test_admin_reintenta_ante_conflicto_y_da_409_si_persiste(cliente, repos, mon
 
 def test_usuario_desde_evento_http_api_y_rest_api():
     http = {"requestContext": {"authorizer": {"jwt": {"claims": {
-        "sub": "u1", "cognito:groups": "[municipalidad otro]"}}}}}
+        "sub": "u1", "cognito:groups": "[operador otro]"}}}}}
     rest = {"requestContext": {"authorizer": {"claims": {
-        "sub": "u2", "cognito:groups": "municipalidad,otro"}}}}
-    assert usuario_desde_evento(http).es_municipalidad
-    assert usuario_desde_evento(rest).es_municipalidad
+        "sub": "u2", "cognito:groups": "gerente,otro"}}}}
+    assert usuario_desde_evento(http).es_personal
+    assert usuario_desde_evento(rest).es_personal
     sin_grupo = {"requestContext": {"authorizer": {"claims": {"sub": "u3"}}}}
-    assert not usuario_desde_evento(sin_grupo).es_municipalidad
+    assert not usuario_desde_evento(sin_grupo).es_personal
     assert usuario_desde_evento({}) is None
     assert usuario_desde_evento(None) is None
+
+
+def test_admin_lista_todos_los_estados_sin_filtro(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a", "pendiente_validacion", 1))
+    inc.crear(incidencia("b", "resuelta", 3))
+    inc.crear(incidencia("c", "descartada", 2))
+    cliente.usuario = PERSONAL
+    assert [i["id"] for i in cliente.get("/admin/incidencias").json()] == ["b", "c", "a"]
+
+
+def test_admin_cambia_prioridad_y_estado_juntos(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a"))
+    cliente.usuario = PERSONAL
+    r = cliente.patch("/admin/incidencias/a", json={"prioridad": "alta", "estado": "en_atencion"})
+    assert r.status_code == 200
+    guardada = inc.obtener("a").incidencia
+    assert (guardada.prioridad, guardada.estado) == ("alta", "en_atencion")
+    solo = cliente.patch("/admin/incidencias/a", json={"prioridad": "baja"})
+    assert solo.json()["prioridad"] == "baja" and solo.json()["estado"] == "en_atencion"
+
+
+def test_admin_patch_incidencia_valida_cuerpo_y_permisos(cliente, repos):
+    cliente.usuario = PERSONAL
+    assert cliente.patch("/admin/incidencias/a", json={}).status_code == 422
+    assert cliente.patch("/admin/incidencias/a", json={"prioridad": "xx"}).status_code == 422
+    assert cliente.patch("/admin/incidencias/a", json={"prioridad": "alta"}).status_code == 404
+    cliente.usuario = CIUDADANO
+    assert cliente.patch("/admin/incidencias/a", json={"prioridad": "alta"}).status_code == 403
+
+
+def test_gerente_tambien_accede_al_panel(cliente, repos):
+    inc, _ = repos
+    inc.crear(incidencia("a"))
+    cliente.usuario = GERENTE
+    assert cliente.get("/admin/incidencias").status_code == 200
+    assert cliente.patch("/admin/incidencias/a", json={"prioridad": "alta"}).status_code == 200
+
+
+def test_grupo_ajeno_no_es_personal(cliente):
+    cliente.usuario = Usuario("x", frozenset({"municipalidad", "otro"}))
+    assert cliente.get("/admin/incidencias").status_code == 403

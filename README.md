@@ -3,3 +3,108 @@
 Monorepo: `frontend/` (React + Vite + TypeScript), `backend/` (Python, Lambda), `infra/` (AWS CDK en Python), `contracts/` (esquemas compartidos), `diagrams/` y `docs/`.
 
 Region del proyecto: us-east-2 (confirmar en AWS Settings).
+
+## Levantar el proyecto en local
+
+Requisitos: Node 22+, [uv](https://docs.astral.sh/uv/) y Python 3.14 (uv lo descarga si falta).
+
+### Backend (API REST local)
+
+```bash
+cd backend
+uv sync --extra api --extra dev
+uv run uvicorn dev_server:app --port 8000
+```
+
+La API queda en <http://localhost:8000> (documentación interactiva en `/docs`).
+
+`dev_server.py` es solo para desarrollo: usa DynamoDB simulado (moto) con 5 incidencias de ejemplo, trata a todos como personal de la municipalidad (sin login) y no toca AWS. Los datos se pierden al detenerlo. Los cambios que haces desde el panel se guardan mientras el servidor siga corriendo.
+
+### Frontend
+
+```bash
+cd frontend
+npm ci
+cp .env.example .env
+```
+
+Para que el frontend use la API local, edita `frontend/.env` y deja:
+
+```
+VITE_API_URL=http://localhost:8000
+```
+
+Deja vacías las variables `VITE_COGNITO_*` (sin Cognito no hay login). Luego:
+
+```bash
+npm run dev
+```
+
+Abre <http://localhost:5173>:
+
+Las pantallas se separan por tipo de usuario:
+
+| Ruta | Quién | Pantalla |
+|---|---|---|
+| `/` | Ciudadano (sin login) | Mapa con los riesgos cercanos ("Usar mi ubicación") |
+| `/reportar` | Ciudadano (sin login) | Chat de reporte |
+| `/municipalidad/login` | Personal | Acceso: clave, código MFA y validación del rol |
+| `/municipalidad/operador` | Operador y gerente | Gestión: lista y mapa, estado y prioridad |
+| `/municipalidad/gerente` | Solo gerente | Dashboard de toda la gestión |
+
+Los roles son grupos de Cognito: `operador` y `gerente`. Al iniciar sesión, una cuenta sin ninguno de los dos se rechaza. Cada rol entra a su pantalla; si un operador abre la del gerente, vuelve a la suya. La API vuelve a comprobar el rol en cada ruta `/admin`.
+
+En local el servidor de desarrollo trata a todos como gerente y no hay login.
+
+Si dejas `VITE_API_URL` vacío, el frontend funciona solo con datos de demostración, sin backend.
+
+### Pruebas y revisión
+
+```bash
+cd backend && uv run pytest && uv run ruff check .
+cd frontend && npm run lint && npm run build
+```
+
+### Contra AWS
+
+`dev_server.py` no se despliega. En AWS la API corre como Lambda (`functions/api_rest/main.py`, handler `main.handler`) detrás de API Gateway con Cognito. Esa infraestructura (`infra/stacks`) aún está pendiente.
+
+### Mapa
+
+Todos los mapas usan MapLibre GL con teselas vectoriales de [OpenFreeMap](https://openfreemap.org) (gratis, sin clave). Para usar otro proveedor, por ejemplo Amazon Location Service, define en `frontend/.env` la URL de su estilo en `VITE_MAP_STYLE_URL` y, si su tipografía es distinta, `VITE_MAP_FONT`. Los mapas muestran la atribución que exige el proveedor.
+
+MapLibre carga su worker desde `public/maplibre/`. `npm run dev` y `npm run build` copian esos archivos solos (`scripts/copiar-worker-maplibre.mjs`); si arrancas Vite de otra forma, ejecuta antes `node scripts/copiar-worker-maplibre.mjs`.
+
+## Login con Cognito (personal de la municipalidad)
+
+`infra/stacks/auth_stack.py` define el User Pool de Cognito: sin auto-registro, MFA obligatorio con app autenticadora (TOTP, sin SMS), contraseña de 12+ caracteres y los grupos `operador` y `gerente`. El pool tiene protección contra borrado.
+
+### Crear el pool
+
+Requiere credenciales de AWS (`aws login --profile <perfil>`) y Node para la CLI de CDK.
+
+```bash
+cd infra
+uv venv && uv pip install -r requirements.txt
+export AWS_PROFILE=<perfil>
+npx aws-cdk@2 bootstrap          # solo la primera vez en la cuenta y Región
+npx aws-cdk@2 deploy AuthStack   # usa .venv: ver nota abajo
+```
+
+`cdk.json` ejecuta `python3 app.py`; actívalo con `source .venv/bin/activate` antes de `deploy`. Al terminar, `deploy` imprime `UserPoolId` y `UserPoolClientId`. Cópialos en `frontend/.env`:
+
+```
+VITE_COGNITO_USER_POOL_ID=<UserPoolId>
+VITE_COGNITO_CLIENT_ID=<UserPoolClientId>
+```
+
+### Crear una persona del personal
+
+```bash
+POOL=<UserPoolId>
+aws cognito-idp admin-create-user --user-pool-id $POOL --username persona@correo.com \
+  --user-attributes Name=email,Value=persona@correo.com Name=email_verified,Value=true
+aws cognito-idp admin-add-user-to-group --user-pool-id $POOL --username persona@correo.com --group-name operador   # o gerente
+```
+
+Cognito envía una clave temporal al correo. En `/municipalidad/login` la persona entra con ella, elige su clave, registra la app autenticadora con la clave que se muestra y desde entonces entra con clave y código. Una cuenta sin grupo `operador` o `gerente` se rechaza.

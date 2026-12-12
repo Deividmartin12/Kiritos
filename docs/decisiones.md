@@ -10,7 +10,7 @@ Estado: **Decidida** (acordada con el equipo) o **Pendiente** (falta decidir o v
 | 4 | Backend en Python (Lambda). Chat con handlers directos; API REST con FastAPI | Decidida | El WebSocket de API Gateway no encaja con un framework web |
 | 5 | Infraestructura con AWS CDK en Python | Decidida | Mismo lenguaje que el backend |
 | 6 | Python 3.14 en local y en Lambda | Decidida | `python3.15` figura en Lambda, pero hay que confirmar si en Event Functions es GA o vista previa |
-| 7 | Cognito para identidad: invitado, login opcional y grupo `municipalidad` (login obligatorio con MFA) | Decidida | No escribir autenticación propia. El reporte como invitado no debe bloquearse |
+| 7 | Cognito para identidad: invitado, login opcional y grupos `operador` y `gerente` para el personal de la municipalidad (login obligatorio con MFA) | Decidida | No escribir autenticación propia. El reporte como invitado no debe bloquearse |
 | 8 | Aviso en vivo al panel por WebSocket (Streams + Lambda Notificar + tabla Conexiones) | Decidida | La municipalidad debe ver los reportes al instante |
 | 9 | Notificaciones por SNS (correo; SMS requiere revisar el plan) | Fase 2 | Se hace al terminar lo principal |
 | 10 | Clasificación con una sola llamada multimodal (foto + texto) a Bedrock; salida JSON validada con Pydantic | Decidida | El texto se trata como dato, nunca como instrucción |

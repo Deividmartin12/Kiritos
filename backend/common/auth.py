@@ -7,7 +7,10 @@ Se aceptan los dos formatos de evento: HTTP API (`authorizer.jwt.claims`) y REST
 from dataclasses import dataclass
 from typing import Any
 
-GRUPO_MUNICIPALIDAD = "municipalidad"
+# Personal de la municipalidad: dos roles, cada uno es un grupo de Cognito.
+GRUPO_OPERADOR = "operador"  # gestiona incidencias (lista, mapa, estado y prioridad)
+GRUPO_GERENTE = "gerente"  # ademas ve el dashboard de toda la municipalidad
+GRUPOS_PERSONAL = frozenset({GRUPO_OPERADOR, GRUPO_GERENTE})
 
 
 @dataclass(frozen=True)
@@ -16,8 +19,9 @@ class Usuario:
     grupos: frozenset[str]
 
     @property
-    def es_municipalidad(self) -> bool:
-        return GRUPO_MUNICIPALIDAD in self.grupos
+    def es_personal(self) -> bool:
+        """Pertenece a la municipalidad (operador o gerente)."""
+        return bool(self.grupos & GRUPOS_PERSONAL)
 
 
 def _grupos(valor: Any) -> frozenset[str]:

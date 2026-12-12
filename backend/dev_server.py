@@ -1,0 +1,76 @@
+"""Servidor LOCAL para desarrollo. No se despliega.
+
+Usa DynamoDB simulado (moto) con datos de ejemplo y trata a todas las llamadas como gerente de
+la municipalidad, asi que no hay AWS ni login. Los datos se pierden al detenerlo.
+
+    uv run uvicorn dev_server:app --port 8000
+"""
+import os
+from datetime import UTC, datetime, timedelta
+
+# Credenciales falsas: moto nunca toca AWS, pero boto3 exige que existan.
+os.environ.update(
+    AWS_ACCESS_KEY_ID="local", AWS_SECRET_ACCESS_KEY="local", AWS_DEFAULT_REGION="us-east-2"
+)
+os.environ.pop("AWS_PROFILE", None)
+
+import boto3
+from fastapi.middleware.cors import CORSMiddleware
+from moto import mock_aws
+
+from common.auth import Usuario
+from common.models import Clasificacion, Incidencia, Reporte
+from common.repositorios.esquemas import TABLAS
+from common.repositorios.incidencias import RepositorioIncidencias
+from common.repositorios.reportes import RepositorioReportes
+from functions.api_rest import dependencias
+from functions.api_rest.main import app
+
+_moto = mock_aws()
+_moto.start()
+_db = boto3.resource("dynamodb", region_name="us-east-2")
+for _nombre, _definicion in TABLAS.items():
+    _db.create_table(TableName=_nombre, **_definicion)
+
+_incidencias = RepositorioIncidencias(_db.Table("Incidencias"))
+_reportes = RepositorioReportes(_db.Table("Reportes"))
+
+_ahora = datetime.now(UTC)
+_EJEMPLOS = [
+    # id, tipo, severidad, estado, lat, lon, personas, minutos desde el ultimo reporte
+    ("inc-001", "inundacion", "alta", "en_atencion", -12.0431, -77.0282, 5, 5),
+    ("inc-002", "atoro", "media", "pendiente_validacion", -12.1211, -77.0282, 2, 20),
+    ("inc-003", "inundacion", "baja", "validada", -11.9820, -77.0056, 1, 45),
+    ("inc-004", "otro", "media", "pendiente_validacion", -12.0565, -77.1182, 3, 12),
+    ("inc-005", "inundacion", "alta", "resuelta", -12.1690, -77.0211, 4, 300),
+]
+for _id, _tipo, _sev, _est, _lat, _lon, _n, _min in _EJEMPLOS:
+    _ultimo = _ahora - timedelta(minutes=_min)
+    _incidencias.crear(
+        Incidencia(
+            id=_id, tipo=_tipo, severidad=_sev, prioridad=_sev, num_reportes=_n, num_personas=_n,
+            con_foto=_n > 1, lat=_lat, lon=_lon, geohash="6mc7ytz", estado=_est,
+            creada=_ultimo - timedelta(minutes=30), ultimo_reporte=_ultimo,
+        )
+    )
+    for _k in range(_n):
+        _reportes.guardar(
+            Reporte(
+                id=f"{_id}-r{_k}", incidencia_id=_id, identidad=f"persona-{_k}",
+                tipo_identidad="invitado", descripcion=f"Reporte {_k + 1} de ejemplo ({_tipo})",
+                lat=_lat, lon=_lon, geohash="6mc7ytz", fecha=_ultimo - timedelta(minutes=_k),
+                clasificacion=Clasificacion(tipo=_tipo, severidad=_sev, confianza=0.9),
+            )
+        )
+
+app.dependency_overrides[dependencias.repo_incidencias] = lambda: _incidencias
+app.dependency_overrides[dependencias.repo_reportes] = lambda: _reportes
+app.dependency_overrides[dependencias.usuario_actual] = lambda: Usuario(
+    "dev-personal", frozenset({"gerente"})
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)

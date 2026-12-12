@@ -32,8 +32,8 @@ def usuario_actual(request: Request) -> Usuario:
     return usuario
 
 
-def exigir_municipalidad(usuario: Annotated[Usuario, Depends(usuario_actual)]) -> Usuario:
-    """Verifica el grupo 'municipalidad'. Se aplica a todo el router /admin."""
-    if not usuario.es_municipalidad:
+def exigir_personal(usuario: Annotated[Usuario, Depends(usuario_actual)]) -> Usuario:
+    """Verifica el rol operador o gerente. Se aplica a todo el router /admin."""
+    if not usuario.es_personal:
         raise HTTPException(status_code=403, detail="Solo personal de la municipalidad")
     return usuario
