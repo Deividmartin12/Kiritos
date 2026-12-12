@@ -26,7 +26,9 @@ cd backend
 uv run python dev_chat.py            # chat en ws://127.0.0.1:8765 y la API en http://localhost:8000
 uv run python dev_chat.py --demo     # cuatro conversaciones de ejemplo y sale
 ```
-Ejecuta el chat real con DynamoDB y S3 simulados (moto) y con un modelo y un servicio de lugares simulados. Comparte la base con la API, así que lo que se reporta por el chat aparece en el mapa. La identidad la elige quien conecta (`?identidad=ana&tipo=cuenta`). Si ya corre `uvicorn dev_server:app` en el puerto 8000, `dev_chat.py` lo avisa y no levanta su API: ese servidor tiene su propia base, y los reportes del chat no aparecerían en él. Detén uno de los dos, o usa `--puerto-api` para otro puerto (o `--sin-api` si solo quieres el chat). Los datos se pierden al detenerlo. Límites en local: la subida de la foto no pasa por HTTP y el WebSocket está escrito con la librería estándar, solo para desarrollo.
+Ejecuta el chat real con DynamoDB y S3 simulados (moto) y con un modelo y un servicio de lugares simulados. Comparte la base con la API, así que lo que se reporta por el chat aparece en el mapa. La identidad la elige quien conecta (`?identidad=ana&tipo=cuenta`). Si ya corre `uvicorn dev_server:app` en el puerto 8000, `dev_chat.py` lo avisa y no levanta su API: ese servidor tiene su propia base, y los reportes del chat no aparecerían en él. Detén uno de los dos, o usa `--puerto-api` para otro puerto (o `--sin-api` si solo quieres el chat). Los datos se pierden al detenerlo. La foto se sube por HTTP a `POST /subir` del mismo servidor, que imita la política de S3 (tipo, tamaño, expiración; no verifica la firma). El WebSocket está escrito con la librería estándar, solo para desarrollo.
+
+Para que el chat de la página use este servidor, pon en `frontend/.env` `VITE_WS_URL=ws://127.0.0.1:8765`. Con `VITE_WS_URL` vacío el chat es una simulación dentro del navegador, sin backend. La identidad local se guarda en `localStorage` (`kiritos_identidad`).
 
 ### Frontend
 

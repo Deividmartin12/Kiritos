@@ -131,10 +131,15 @@ export default function PanelChat({
   }, [controlado, abiertoExt]);
 
   // ── Chat state ────────────────────────────────────────────────
-  const { mensajes, esperando, enviarMensaje } = useChat({ onUbicacionCompartida });
+  const { mensajes, esperando, enviarMensaje, conexion, elegirOpcion } = useChat({ onUbicacionCompartida, activo: abierto });
 
+  const etiquetaEstado =
+    conexion === 'conectando' ? 'Conectando…'
+    : conexion === 'reconectando' ? 'Reconectando…'
+    : conexion === 'cerrado' ? 'Sin conexión'
+    : 'En línea';
   // Badge: conversación iniciada (más de 1 mensaje = usuario escribió algo)
-  const hayActividad = mensajes.length > 1;
+  const hayActividad = mensajes.some((m) => m.remitente === 'ciudadano');
 
   // ── Refs ──────────────────────────────────────────────────────
   const panelRef   = useRef<HTMLDivElement>(null);
@@ -258,9 +263,9 @@ export default function PanelChat({
                 <span className="pc-panel-nombre">Kiritos</span>
                 <span className="pc-panel-subtitulo">Asistente de emergencias</span>
               </div>
-              <div className="pc-panel-estado" role="status" aria-label="Asistente en línea">
-                <span className="pc-panel-estado-punto" aria-hidden="true" />
-                <span className="pc-panel-estado-etiqueta">En línea</span>
+              <div className="pc-panel-estado" role="status" aria-label={`Asistente: ${etiquetaEstado}`}>
+                <span className="pc-panel-estado-punto" aria-hidden="true" style={conexion && conexion !== 'conectado' ? { background: '#f59e0b' } : undefined} />
+                <span className="pc-panel-estado-etiqueta">{etiquetaEstado}</span>
               </div>
             </div>
             <div className="pc-panel-controles">
@@ -327,6 +332,7 @@ export default function PanelChat({
               mensajes={mensajes}
               esperando={esperando}
               onEnviarMensaje={enviarMensaje}
+              onElegirOpcion={elegirOpcion}
               inputRef={inputRef}
             />
           </div>

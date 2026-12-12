@@ -1,9 +1,11 @@
 /**
- * useChat — estado local del chat con respuestas simuladas.
- * No conecta WebSocket todavía; ese paso queda pendiente para
- * la integración con el backend.
+ * useChat — elige la fuente del chat según VITE_WS_URL:
+ *  - vacío: conversación simulada en el navegador (este archivo, useChatSimulado).
+ *  - con valor: conversación real contra el backend por WebSocket (useChatBackend).
  */
 import { useCallback, useRef, useState } from 'react';
+import { config } from '../../config';
+import { useChatBackend } from './useChatBackend';
 import type { Clasificacion, MensajeChat, TipoIncidencia, UbicacionChat } from '../../types';
 
 // ─── Simulación de IA ────────────────────────────────────────────────────────
@@ -165,7 +167,19 @@ export interface UseChatOpciones {
   onUbicacionCompartida?: (u: UbicacionChat) => void;
 }
 
-export function useChat(opciones?: UseChatOpciones) {
+export interface ChatApi {
+  mensajes: MensajeChat[];
+  esperando: boolean;
+  enviarMensaje: (p: { texto?: string; fotoUrl?: string; fotoNombre?: string; ubicacion?: UbicacionChat }) => void;
+  /** Solo modo conectado */
+  conexion?: 'conectando' | 'conectado' | 'reconectando' | 'cerrado';
+  elegirOpcion?: (valor: string, etiqueta: string) => void;
+}
+export interface UseChatEntrada extends UseChatOpciones {
+  /** Abre la conexión (modo conectado) solo cuando el chat se muestra. */
+  activo?: boolean;
+}
+function useChatSimulado(opciones?: UseChatOpciones): ChatApi {
   const [mensajes, setMensajes] = useState<MensajeChat[]>([BIENVENIDA]);
   const [esperando, setEsperando] = useState(false);
   const estadoRef = useRef<EstadoConversacion>({
@@ -235,3 +249,8 @@ export function useChat(opciones?: UseChatOpciones) {
 
   return { mensajes, esperando, enviarMensaje };
 }
+
+/** La elección es fija durante toda la sesión de la página, así que no rompe las reglas de hooks. */
+export const useChat: (e?: UseChatEntrada) => ChatApi = config.wsUrl
+  ? (e) => useChatBackend(e ?? {})
+  : (e) => useChatSimulado(e);

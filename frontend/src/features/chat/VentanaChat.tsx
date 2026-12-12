@@ -28,6 +28,8 @@ export interface VentanaChatProps {
   sesgoBusqueda?: { lat: number; lng: number };
   /** Activa modo "marcar en el mapa" en el mapa principal */
   onActivarMarcadoMapa?: () => void;
+  /** Modo conectado: pulsar una respuesta rápida del asistente */
+  onElegirOpcion?: (valor: string, etiqueta: string) => void;
 }
 
 // ─── Encabezado ──────────────────────────────────────────────────────────────
@@ -187,9 +189,17 @@ interface BurbujaProps {
   onConfirmarUbicacion?: (msgId: string) => void;
   onCorregirUbicacion?: (msgId: string) => void;
   ubicacionesConfirmadas: Set<string>;
+  /** Solo la última burbuja del asistente ofrece botones activos */
+  esUltima?: boolean;
+  deshabilitado?: boolean;
+  onElegirOpcion?: (valor: string, etiqueta: string) => void;
+  onIndicarUbicacion?: () => void;
 }
 
-function BurbujaMensaje({ msg, onConfirmarUbicacion, onCorregirUbicacion, ubicacionesConfirmadas }: BurbujaProps) {
+function BurbujaMensaje({
+  msg, onConfirmarUbicacion, onCorregirUbicacion, ubicacionesConfirmadas,
+  esUltima, deshabilitado, onElegirOpcion, onIndicarUbicacion,
+}: BurbujaProps) {
   const esKiritos = msg.remitente === 'kiritos';
 
   return (
@@ -204,7 +214,7 @@ function BurbujaMensaje({ msg, onConfirmarUbicacion, onCorregirUbicacion, ubicac
       )}
       <div className="burbuja-grupo">
         {/* Burbuja de texto / foto / ubicación */}
-        <div className={`burbuja ${esKiritos ? 'burbuja-asistente' : 'burbuja-ciudadano'}`}>
+        <div className={`burbuja ${esKiritos ? 'burbuja-asistente' : 'burbuja-ciudadano'}${msg.tono ? ` burbuja-${msg.tono}` : ''}`}>
           {msg.fotoUrl && (
             <div className="burbuja-foto">
               <img src={msg.fotoUrl} alt={msg.fotoNombre ?? 'Fotografía adjunta'} className="burbuja-foto-img" />
@@ -235,6 +245,18 @@ function BurbujaMensaje({ msg, onConfirmarUbicacion, onCorregirUbicacion, ubicac
         )}
 
         {msg.clasificacion && <TarjetaClasificacion msg={msg} />}
+        {esKiritos && esUltima && !deshabilitado && (msg.opciones?.length || msg.pideUbicacion) && (
+          <div className="chat-opciones" role="group" aria-label="Respuestas rápidas">
+            {msg.pideUbicacion && onIndicarUbicacion && (
+              <button type="button" className="chat-opcion" onClick={onIndicarUbicacion}>📍 Indicar ubicación</button>
+            )}
+            {onElegirOpcion && msg.opciones?.map((o) => (
+              <button key={o.valor} type="button" className="chat-opcion" onClick={() => onElegirOpcion(o.valor, o.etiqueta)}>
+                {o.etiqueta}
+              </button>
+            ))}
+          </div>
+        )}
         <time className={`burbuja-hora ${esKiritos ? 'hora-izquierda' : 'hora-derecha'}`} dateTime={msg.timestamp.toISOString()}>
           {formatearHora(msg.timestamp)}
         </time>
@@ -399,20 +421,35 @@ function CampoEscritura({
 
 // ─── Ventana principal ────────────────────────────────────────────────────────
 
-export default function VentanaChat({
+/** Con props externas (PanelChat) solo dibuja; sin ellas (página Reportar) crea su propio chat. */
+export default function VentanaChat(props: VentanaChatProps = {}) {
+  if (props.mensajes && props.onEnviarMensaje) return <VistaChat {...props} />;
+  return <VentanaChatPropia {...props} />;
+}
+
+function VentanaChatPropia(props: VentanaChatProps) {
+  const chat = useChat();
+  return (
+    <VistaChat
+      {...props}
+      mensajes={chat.mensajes}
+      esperando={chat.esperando}
+      onEnviarMensaje={chat.enviarMensaje}
+      onElegirOpcion={chat.elegirOpcion}
+    />
+  );
+}
+
+function VistaChat({
   embebido,
-  mensajes: mensajesExt,
-  esperando: esperandoExt,
-  onEnviarMensaje,
+  mensajes = [],
+  esperando = false,
+  onEnviarMensaje: enviarMensaje = () => {},
   inputRef,
   sesgoBusqueda,
   onActivarMarcadoMapa,
-}: VentanaChatProps = {}) {
-  const interno = useChat();
-
-  const mensajes      = mensajesExt  ?? interno.mensajes;
-  const esperando     = esperandoExt ?? interno.esperando;
-  const enviarMensaje = onEnviarMensaje ?? interno.enviarMensaje;
+  onElegirOpcion,
+}: VentanaChatProps) {
 
   // Set de IDs de burbujas de ubicación ya confirmadas (deshabilita botones)
   const [ubicacionesConfirmadas, setUbicacionesConfirmadas] = useState<Set<string>>(new Set());
@@ -439,10 +476,14 @@ export default function VentanaChat({
       {!embebido && <Encabezado />}
 
       <main className="chat-mensajes" aria-label="Conversación" aria-live="polite">
-        {mensajes.map((msg) => (
+        {mensajes.map((msg, i) => (
           <BurbujaMensaje
             key={msg.id}
             msg={msg}
+            esUltima={i === mensajes.length - 1}
+            deshabilitado={esperando}
+            onElegirOpcion={onElegirOpcion}
+            onIndicarUbicacion={() => setReabrirSelector(true)}
             onConfirmarUbicacion={confirmarUbicacion}
             onCorregirUbicacion={corregirUbicacion}
             ubicacionesConfirmadas={ubicacionesConfirmadas}

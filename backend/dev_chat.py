@@ -27,10 +27,14 @@ import re
 import secrets
 import threading
 import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from email import message_from_bytes, policy
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from common import config
+from functions.chat_ws.fotos import MAX_BYTES as MAX_FOTO
 from functions.chat_ws.handler import construir_dependencias, procesar
 from functions.chat_ws.mensajes import MensajeServidor, serializar
 
@@ -39,6 +43,8 @@ MAX_CARGA = 64 * 1024
 MAX_CABECERA = 8 * 1024
 _ORIGEN_LOCAL = re.compile(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$")
 _IDENTIDAD = re.compile(r"^[\w:.\-]{1,64}$")
+_CLAVE_DE_FOTO = re.compile(r"fotos/[0-9a-f]{32}/[0-9a-f]{32}\.(jpg|png)")
+MAX_SUBIDA = MAX_FOTO + 64 * 1024  # La foto mas la envoltura multipart
 
 TEXTO, CIERRE, PING, PONG, CONTINUACION = 0x1, 0x8, 0x9, 0xA, 0x0
 
@@ -144,6 +150,27 @@ async def _leer_cabecera(lector: asyncio.StreamReader) -> tuple[str, dict[str, s
     return lineas[0], cabeceras
 
 
+class _FotosLocales:
+    """Las fotos de siempre, pero la URL de subida apunta al `POST /subir` de este servidor.
+
+    En AWS la URL es la del bucket de S3. En local moto no es un servidor HTTP, asi que el navegador
+    no podria subir a ella.
+    """
+
+    def __init__(self, fotos, url_de_subida: Callable[[], str]):
+        self._fotos = fotos
+        self._url = url_de_subida
+
+    def url_de_subida(self, identidad, content_type):
+        return self._fotos.url_de_subida(identidad, content_type).model_copy(update={"url": self._url()})
+
+    def verificar(self, identidad, foto_key):
+        return self._fotos.verificar(identidad, foto_key)
+
+    def leer(self, identidad, foto_key):
+        return self._fotos.leer(identidad, foto_key)
+
+
 # --- Servidor -----------------------------------------------------------------------------
 
 
@@ -163,6 +190,10 @@ class ServidorChat:
         self._bucle = asyncio.get_running_loop()
         self._servidor = await asyncio.start_server(self._atender, self._host, self.puerto)
         self.puerto = self._servidor.sockets[0].getsockname()[1]
+        self._servicios = {
+            **self._servicios,
+            "fotos": _FotosLocales(self._servicios["fotos"], lambda: f"http://127.0.0.1:{self.puerto}/subir"),
+        }
 
     async def detener(self) -> None:
         if self._servidor:
@@ -209,7 +240,7 @@ class ServidorChat:
     async def _atender(self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter) -> None:
         conexion_id = uuid.uuid4().hex[:12]
         try:
-            contexto = await self._handshake(lector, escritor)
+            contexto = await self._abrir(lector, escritor)
             if contexto is None:
                 return
             self._escritores[conexion_id] = escritor
@@ -230,8 +261,19 @@ class ServidorChat:
                 await self._evento("$disconnect", conexion_id, {})
             escritor.close()
 
-    async def _handshake(
+    async def _abrir(
         self, lector: asyncio.StreamReader, escritor: asyncio.StreamWriter
+    ) -> dict[str, str] | None:
+        """Atiende la peticion inicial: la subida de una foto (HTTP) o el handshake del WebSocket."""
+        linea, cab = await _leer_cabecera(lector)
+        partes = linea.split(" ")
+        if len(partes) == 3 and partes[0] in ("POST", "OPTIONS") and urlsplit(partes[1]).path == "/subir":
+            await self._subida(lector, escritor, partes[0], cab)
+            return None
+        return await self._handshake(escritor, partes, cab)
+
+    async def _handshake(
+        self, escritor: asyncio.StreamWriter, partes: list[str], cab: dict[str, str]
     ) -> dict[str, str] | None:
         """Valida la peticion de upgrade. Devuelve el contexto del authorizer, o None si se rechazo."""
 
@@ -239,8 +281,6 @@ class ServidorChat:
             escritor.write(f"HTTP/1.1 {codigo}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode())
             await escritor.drain()
 
-        linea, cab = await _leer_cabecera(lector)
-        partes = linea.split(" ")
         if len(partes) != 3 or partes[0] != "GET":
             await rechazar("400 Bad Request")
             return None
@@ -270,6 +310,101 @@ class ServidorChat:
         )
         await escritor.drain()
         return {"sub": identidad, "tipo_identidad": tipo}
+
+    # -- subida de fotos (imita el POST prefirmado a S3) -----------------------------------------
+
+    async def _subida(
+        self,
+        lector: asyncio.StreamReader,
+        escritor: asyncio.StreamWriter,
+        metodo: str,
+        cab: dict[str, str],
+    ) -> None:
+        """`POST /subir`: recibe el formulario multipart que el navegador mandaria a S3."""
+        origen = cab.get("origin")
+        permitido = origen is not None and bool(_ORIGEN_LOCAL.match(origen))
+        cors = f"Access-Control-Allow-Origin: {origen}\r\n" if permitido else ""
+
+        async def responder(codigo: str, cuerpo: str = "") -> None:
+            datos = cuerpo.encode()
+            escritor.write(
+                f"HTTP/1.1 {codigo}\r\n{cors}Content-Length: {len(datos)}\r\nConnection: close\r\n\r\n".encode()
+                + datos
+            )
+            await escritor.drain()
+
+        if origen is not None and not permitido:
+            return await responder("403 Forbidden")
+        if metodo == "OPTIONS":  # Preflight de CORS
+            cors += "Access-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\n"
+            return await responder("204 No Content")
+        try:
+            largo = int(cab.get("content-length", "-1"))
+        except ValueError:
+            largo = -1
+        if not 0 < largo <= MAX_SUBIDA + MAX_FOTO:  # Margen para la envoltura multipart
+            return await responder("400 Bad Request", "Content-Length invalido")
+        cuerpo = await asyncio.wait_for(lector.readexactly(largo), timeout=30)
+        assert self._bucle is not None
+        error = await self._bucle.run_in_executor(
+            None, self._guardar_foto, cab.get("content-type", ""), cuerpo
+        )
+        if error:
+            return await responder("403 Forbidden", error)
+        await responder("204 No Content")
+
+    def _guardar_foto(self, content_type: str, cuerpo: bytes) -> str | None:
+        """Valida el formulario como lo haria S3 con la politica firmada y guarda la foto.
+
+        Devuelve el motivo del rechazo, o None si se guardo. No verifica la firma (en local no hay
+        credenciales reales); si comprueba lo que la politica exige: clave exacta, tipo, tamano y
+        vigencia.
+        """
+        mensaje = message_from_bytes(
+            b"MIME-Version: 1.0\r\nContent-Type: " + content_type.encode("latin-1") + b"\r\n\r\n" + cuerpo,
+            policy=policy.HTTP,
+        )
+        if mensaje.get_content_type() != "multipart/form-data":
+            return "Se esperaba multipart/form-data"
+        campos: dict[str, str] = {}
+        archivo: bytes | None = None
+        for i, parte in enumerate(mensaje.iter_parts()):
+            nombre = parte.get_param("name", header="content-disposition")
+            datos = parte.get_payload(decode=True) or b""
+            if nombre == "file":
+                archivo = datos
+                if i != len(list(mensaje.iter_parts())) - 1:
+                    return "El campo 'file' debe ir al final"
+            elif nombre:
+                campos[nombre] = datos.decode("utf-8", errors="replace")
+        if archivo is None:
+            return "Falta el campo 'file'"
+        clave = campos.get("key", "")
+        if not _CLAVE_DE_FOTO.fullmatch(clave):
+            return "Clave no permitida"
+        try:
+            politica = json.loads(base64.b64decode(campos["policy"]))
+            vence = datetime.fromisoformat(politica["expiration"])
+        except (KeyError, ValueError, TypeError):
+            return "Politica invalida"
+        if datetime.now(UTC) > vence:
+            return "La politica vencio"
+        for condicion in politica.get("conditions", []):
+            if isinstance(condicion, dict):
+                for campo, esperado in condicion.items():
+                    if campo != "bucket" and campos.get(campo) != esperado:
+                        return f"Condicion incumplida: {campo}"
+            elif (
+                isinstance(condicion, list)
+                and condicion[:1] == ["content-length-range"]
+                and not condicion[1] <= len(archivo) <= condicion[2]
+            ):
+                return "El archivo no cumple el tamano permitido"
+        with self._cerrojo:
+            self._servicios["s3"].put_object(
+                Bucket=config.bucket_fotos(), Key=clave, Body=archivo, ContentType=campos["Content-Type"]
+            )
+        return None
 
 
 # --- Cliente (para las demostraciones y las pruebas) -----------------------------------------
@@ -335,6 +470,41 @@ class ClienteWS:
                 pass
 
 
+async def subir_foto(
+    url: str,
+    campos: dict[str, str],
+    contenido: bytes,
+    *,
+    origen: str | None = None,
+    nombre: str = "foto.jpg",
+) -> tuple[int, dict[str, str]]:
+    """POST multipart como el del navegador: primero los campos, el archivo al final.
+
+    Devuelve (estado HTTP, cabeceras de la respuesta).
+    """
+    destino = urlsplit(url)
+    frontera = "----kiritos" + secrets.token_hex(8)
+    cuerpo = b""
+    for campo, valor in campos.items():
+        cuerpo += f'--{frontera}\r\nContent-Disposition: form-data; name="{campo}"\r\n\r\n{valor}\r\n'.encode()
+    cuerpo += (
+        f'--{frontera}\r\nContent-Disposition: form-data; name="file"; filename="{nombre}"\r\n'
+        "Content-Type: application/octet-stream\r\n\r\n"
+    ).encode() + contenido + f"\r\n--{frontera}--\r\n".encode()
+    lector, escritor = await asyncio.open_connection(destino.hostname, destino.port)
+    cabecera = (
+        f"POST {destino.path} HTTP/1.1\r\nHost: {destino.netloc}\r\n"
+        f"Content-Type: multipart/form-data; boundary={frontera}\r\nContent-Length: {len(cuerpo)}\r\n"
+        + (f"Origin: {origen}\r\n" if origen else "")
+        + "\r\n"
+    )
+    escritor.write(cabecera.encode() + cuerpo)
+    await escritor.drain()
+    linea, respuesta = await _leer_cabecera(lector)
+    escritor.close()
+    return int(linea.split(" ")[1]), respuesta
+
+
 # --- Arranque ------------------------------------------------------------------------------
 
 
@@ -359,26 +529,86 @@ def puerto_libre(puerto: int) -> bool:
         return s.connect_ex(("127.0.0.1", puerto)) != 0
 
 
-def preparar_servicios() -> dict[str, Any]:
-    """Moto (con los datos de ejemplo de dev_server) y los simuladores de Bedrock y Location."""
+REGION_BEDROCK = "us-east-2"
+MODELO_REAL_POR_DEFECTO = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+
+
+def cliente_bedrock_real(perfil: str | None, credenciales: dict[str, str] | None) -> Any:
+    """Cliente `bedrock-runtime` contra AWS de verdad.
+
+    Usa credenciales reales (las claves que ya estaban en el entorno o, si no habia, un perfil
+    de AWS, que ademas las renueva solas), no las falsas de moto.
+    """
+    import boto3
+    from botocore.config import Config
+
+    from moto.core.models import botocore_stubber
+
+    cfg = Config(read_timeout=10, retries={"max_attempts": 3, "mode": "adaptive"})
+    if credenciales:
+        cliente = boto3.client("bedrock-runtime", region_name=REGION_BEDROCK, config=cfg, **credenciales)
+    else:
+        sesion = boto3.Session(profile_name=perfil or "default", region_name=REGION_BEDROCK)
+        cliente = sesion.client("bedrock-runtime", config=cfg)
+    # Moto intercepta todos los clientes y no implementa `converse`; este deja de pasar por el.
+    cliente.meta.events.unregister("before-send", botocore_stubber)
+    return cliente
+
+
+def verificar_bedrock(cliente: Any, modelo_id: str) -> None:
+    """Una llamada minima para fallar al arrancar (y no en la primera conversacion)."""
+    cliente.converse(
+        modelId=modelo_id,
+        messages=[{"role": "user", "content": [{"text": "Responde solo: ok"}]}],
+        inferenceConfig={"maxTokens": 5, "temperature": 0},
+    )
+
+
+def preparar_servicios(modelo_real: str | None = None) -> dict[str, Any]:
+    """Moto (con los datos de ejemplo de dev_server) y los simuladores de Bedrock y Location.
+
+    Con `modelo_real` (id de modelo o perfil de inferencia) el interpretador y el clasificador
+    llaman a Bedrock en AWS, con costo. DynamoDB, S3 y Location siguen simulados.
+    """
+    # Credenciales reales, antes de que se sustituyan por las falsas de moto.
+    perfil = os.environ.get("AWS_PROFILE")
+    reales = None
+    if modelo_real and os.environ.get("AWS_ACCESS_KEY_ID") and not perfil:
+        reales = {
+            "aws_access_key_id": os.environ["AWS_ACCESS_KEY_ID"],
+            "aws_secret_access_key": os.environ["AWS_SECRET_ACCESS_KEY"],
+        }
+        if os.environ.get("AWS_SESSION_TOKEN"):
+            reales["aws_session_token"] = os.environ["AWS_SESSION_TOKEN"]
     # Credenciales falsas: moto nunca toca AWS, pero boto3 exige que existan.
     os.environ.update(
         AWS_ACCESS_KEY_ID="local", AWS_SECRET_ACCESS_KEY="local", AWS_DEFAULT_REGION="us-east-2"
     )
+    os.environ.pop("AWS_SESSION_TOKEN", None)
     os.environ.pop("AWS_PROFILE", None)
+    if modelo_real:
+        os.environ["MODELO_ID"] = modelo_real
     import dev_server  # noqa: F401 - arranca moto y siembra las incidencias de ejemplo
     from dev_simulados import preparar_entorno
 
     servicios = preparar_entorno()
+    if modelo_real:
+        cliente = cliente_bedrock_real(perfil, reales)
+        verificar_bedrock(cliente, modelo_real)
+        servicios["bedrock"] = cliente
     config.validar_entorno()
     return servicios
 
 
 async def _servir(args: argparse.Namespace) -> None:
-    servicios = preparar_servicios()
+    servicios = preparar_servicios(args.bedrock_real)
     servidor = ServidorChat(servicios, puerto=args.puerto_ws)
     await servidor.iniciar()
     print(f"Chat:  ws://127.0.0.1:{servidor.puerto}/?identidad=ana&tipo=invitado")
+    if args.bedrock_real:
+        print(f"Modelo: Bedrock REAL ({args.bedrock_real}, {REGION_BEDROCK}). Cada mensaje tiene costo y sale a AWS.")
+    else:
+        print("Modelo: simulado (sin costo, no sale de tu equipo).")
     if not args.sin_api:
         if not puerto_libre(args.puerto_api):
             print(f"API:   el puerto {args.puerto_api} esta ocupado (¿ya corre `uvicorn dev_server:app`?). "
@@ -395,6 +625,10 @@ def main() -> None:
     ap.add_argument("--puerto-ws", type=int, default=8765)
     ap.add_argument("--puerto-api", type=int, default=8000)
     ap.add_argument("--sin-api", action="store_true", help="No levantar la API REST")
+    ap.add_argument(
+        "--bedrock-real", nargs="?", const=MODELO_REAL_POR_DEFECTO, metavar="MODELO_ID",
+        help=f"Llamar a Bedrock de verdad (con costo). Sin valor usa {MODELO_REAL_POR_DEFECTO}",
+    )
     ap.add_argument("--demo", action="store_true", help="Ejecutar conversaciones de ejemplo y salir")
     args = ap.parse_args()
     if args.demo:
